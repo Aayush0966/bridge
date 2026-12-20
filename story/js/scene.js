@@ -1,92 +1,29 @@
-import { transferPoint, smooth } from './geometry.js';
-import { cameraAt, exposure, ramp } from './camera.js';
-import { chapters } from './demo.js';
-import { mountDevices } from './devices.js';
-import { renderLight } from './light.js';
-
+import { drawHero, resizeHero } from './hero.js';
+import { drawPortal } from './portal.js';
+import { drawTerrain } from './terrain.js';
+import { passage } from './camera.js';
+import { smooth, lerp } from './geometry.js';
+import * as player from './player.js';
 const el = (s) => document.querySelector(s);
-const world = el('.world'),
-  back = el('.ambient').getContext('2d'),
-  front = el('.light').getContext('2d');
-const phone = el('.phone'),
-  laptop = el('.laptop'),
-  cargo = el('.cargo');
-const narrow = matchMedia('(max-aspect-ratio:11/10)');
-let frame,
-  targetX = 0,
+const layers = [...document.querySelectorAll('.set')];
+const gate = el('.gate').getContext('2d'),
+  terrain = el('.terrain').getContext('2d'),
+  wave = el('.wave canvas').getContext('2d');
+const book = el('.book'),
+  cover = el('.cover-page'),
+  leaf = el('.verso'),
+  plinth = el('.plinth'),
+  record = el('.record');
+const intro = el('.opening');
+let frame, pose;
+let targetX = 0,
   targetY = 0,
-  orbitX = 0,
-  orbitY = 0,
-  clock = 0,
-  particles = 0,
+  x = 0,
+  y = 0,
+  time = 0,
   spin = 0;
-
-mountDevices();
-const lid = el('.lid'),
-  copy = el('.copy'),
-  horizon = el('.horizon');
-const displays = [...world.querySelectorAll('.display')];
-const highlights = [...world.querySelectorAll('.sheen')];
-// Each backdrop is a static gradient. Crossfading layers avoids repainting
-// full-screen gradients on every wheel event.
-const skies = chapters.map(({ id }, i) => {
-  const node = i ? document.createElement('div') : el('.atmosphere');
-  node.className = 'atmosphere';
-  node.dataset.sky = id;
-  if (i) {
-    node.style.opacity = 0;
-    horizon.before(node);
-  }
-  return node;
-});
-const offline = document.createElement('div');
-offline.className = 'atmosphere';
-offline.dataset.sky = 'offline';
-horizon.before(offline);
-let previousPosition = -1;
-const skiesOnGlass = [
-  'var(--screen)',
-  'linear-gradient(163deg,#086cd454,#01053824),var(--screen)',
-  'url(assets/trail.webp)',
-  'url(assets/sleeve-0.webp)',
-  'url(assets/summit.webp)',
-];
-function direct(position, camera, light) {
-  if (previousPosition === position) return;
-  if (previousPosition < 0 || Math.floor(previousPosition) !== Math.floor(position))
-    world.style.setProperty('--vista', skiesOnGlass[camera.section]);
-  previousPosition = position;
-  const { travel, section, fraction } = camera;
-  const { screen, offset } = light;
-  const blend = ramp(fraction, 0.07, 0.93);
-  skies.forEach((node, index) => {
-    const alpha = index === section ? 1 - blend : index === section + 1 ? blend : 0;
-    node.style.opacity = alpha;
-  });
-  const trail = 1 - ramp(Math.abs(position - 3), 0.035, 0.9);
-  horizon.style.opacity = trail * 0.69;
-  horizon.style.transform = 'scale(' + (1 + 0.1 * (1 - trail)) + ')';
-  copy.style.opacity = light.copy;
-  const side = document.documentElement.dataset.side;
-  const x = frame.mobile || side === 'top' ? 0 : (side === 'left' ? -1 : 1) * 38 * (1 - light.copy);
-  copy.style.transform = 'translate3d(' + x + 'px,' + -Math.sign(offset) * 28 * (1 - light.copy) + 'px,0)';
-  const inTransit = light.copy < 0.35;
-  document.documentElement.toggleAttribute('data-transit', inTransit);
-  if (copy.inert !== inTransit) copy.inert = inTransit;
-  el('.progress button').style.setProperty('--cursor', (position * 100) / 0.76 + '%');
-  displays.forEach((display, i) => {
-    display.style.opacity = screen;
-    display.style.transform =
-      'translateY(' + -offset * (1 - screen) * 36 + 'px) scale(' + (1 - 0.055 * (1 - screen)) + ')';
-    const sheen = highlights[i];
-    sheen.style.opacity = travel * 0.9;
-    const sweep = (fraction - 0.5) * 202 * ((section + i) % 2 ? 1 : -1);
-    sheen.style.transform = 'translateX(' + sweep + '%)';
-  });
-  lid.style.transform = 'rotateX(' + camera.lid + 'deg)';
-}
 window.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'touch') {
+  if (e.pointerType !== 'touch' && frame) {
     targetX = e.clientX / frame.width - 0.5;
     targetY = e.clientY / frame.height - 0.5;
   }
@@ -94,113 +31,138 @@ window.addEventListener('pointermove', (e) => {
 document.documentElement.addEventListener('pointerleave', () => {
   targetX = targetY = 0;
 });
-
-export function resizeScene() {
-  const width = world.clientWidth,
-    height = world.clientHeight;
-  previousPosition = -1;
-  const top = copy.offsetTop + copy.offsetHeight + 30;
-  const bottom = el('footer').getBoundingClientRect().top - 4;
-  frame = { width, height, top, bottom, mobile: narrow.matches };
-  const dpr = Math.min(devicePixelRatio, 1.6, 2100 / width, 1980 / height);
-  for (const ctx of [back, front]) {
-    const w = Math.round(width * dpr),
-      h = Math.round(height * dpr);
-    if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
-      ctx.canvas.width = w;
-      ctx.canvas.height = h;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+function fit(ctx, width, height, dpr) {
+  const w = Math.round(width * dpr),
+    h = Math.round(height * dpr);
+  if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
+    ctx.canvas.width = w;
+    ctx.canvas.height = h;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+}
+export function resize() {
+  const width = intro.clientWidth,
+    height = intro.clientHeight;
+  // Bound the canvas buffers independently of the DOM text and device geometry.
+  const dpr = Math.min(
+    devicePixelRatio,
+    1.65,
+    2130 / width,
+    1980 / height,
+    Math.sqrt(2050000 / (width * height)),
+  );
+  frame = {
+    width,
+    height,
+    mobile: matchMedia('(max-aspect-ratio:11/10)').matches,
+    narrow: matchMedia('(max-aspect-ratio:3/5)').matches,
+  };
+  pose = resizeHero(frame);
+  for (const ctx of [gate, terrain, el('.light').getContext('2d')]) fit(ctx, width, height, dpr);
+  frame.waveW = wave.canvas.clientWidth;
+  frame.waveH = wave.canvas.clientHeight;
+  fit(wave, frame.waveW, frame.waveH, dpr);
+}
+function drawBook(view, s) {
+  const fold = frame.reduced ? Number(s.phase === 'done') : smooth(s.progress);
+  const enter = 1 - view.incoming,
+    leave = view.outgoing;
+  const yaw = frame.narrow ? 3 : 0;
+  const shift = frame.narrow ? 0.143 * (1 - fold) - 0.25 * fold : -0.25 * fold;
+  const pitch = 11 + enter * 49 - 10 * fold + frame.y * 7;
+  const rotation = -6 + 4 * frame.x + fold * 6 + 22 * enter - 19 * leave;
+  book.style.transform = `translate3d(${shift * 100}%,${enter * 82}%,${leave * 360}px) rotateX(${pitch}deg) rotateZ(${rotation}deg) rotateY(${yaw + 9 * frame.x - 28 * enter}deg)`;
+  // The inside and outer cover rotate together around the sewn edge.
+  const angle = lerp(4 + enter * 71, 174, fold);
+  leaf.style.transform = `rotateY(${angle}deg)`;
+  cover.style.transform = `rotateY(${angle}deg) translateX(-50%) rotateY(180deg) translateX(50%) translateZ(4px)`;
+  el('.recto').style.transform = `rotateY(${-5 - enter * 54}deg)`;
+  el('.handoff').style.opacity = view.text;
+}
+function stamp(t) {
+  return '0:' + String(Math.floor(t + 0.001)).padStart(2, '0');
+}
+function drawSound(view, s, dt) {
+  const { waveW: w, waveH: h } = frame,
+    enter = 1 - view.incoming,
+    leave = view.outgoing;
+  if (!frame.reduced && s.phase === 'playing') spin = (spin + dt * 66) % 360;
+  const roll = (frame.mobile ? -4 : -9) + frame.x * 5 - 32 * enter + 18 * leave;
+  plinth.style.transform = `translate3d(${-enter * 55}%,${enter * 24}%,${leave * 420}px) rotateX(${17 + frame.y * 9 + enter * 28}deg) rotateY(${(frame.mobile ? 0 : 9) + frame.x * 8}deg) rotateZ(${roll}deg)`;
+  record.style.transform = `rotate(${spin - view.offset * 115}deg)`;
+  el('.player').style.opacity = view.text;
+  el('.player').style.transform = `translateY(${(enter - leave) * 80}px)`;
+  const progress = player.time(),
+    bins = frame.reduced ? null : player.spectrum();
+  wave.clearRect(0, 0, w, h);
+  const count = Math.max(1, Math.floor(w / 5));
+  for (let i = 0; i < count; i++) {
+    const k = i / count;
+    const level = bins ? bins[Math.floor(k * 70)] / 255 : 0;
+    const pulse = Math.abs(
+      Math.sin(i * 0.415 + s.track) * Math.cos(i * 2.532) + Math.sin(i * 1.875) * 0.41,
+    );
+    const size = Math.min(0.95, 0.09 + 0.35 * pulse + 0.5 * level) * h;
+    wave.fillStyle = k <= progress ? '#ff8153' : '#96918b';
+    wave.fillRect(i * 5, (h - size) / 2, 2.6, size);
+  }
+  const dur = player.length();
+  const input = el('.wave input');
+  if (!input.matches(':active')) input.value = progress * 1000;
+  if (input.disabled !== player.unloaded()) input.disabled = player.unloaded();
+  const currentTime = el('.times span'),
+    totalTime = el('.times span:last-child');
+  if (currentTime.textContent !== stamp(dur * progress)) currentTime.textContent = stamp(dur * progress);
+  if (totalTime.textContent !== stamp(dur)) totalTime.textContent = stamp(dur);
+}
+export function renderScene(position, states, dt, reduced, flight) {
+  const response = 1 - Math.exp(-(dt || 1 / 60) * 7);
+  x = reduced ? 0 : lerp(x, targetX, response);
+  y = reduced ? 0 : lerp(y, targetY, response);
+  time = reduced ? 0 : time + dt;
+  Object.assign(frame, { x, y, time, reduced });
+  for (const [i, layer] of layers.entries()) {
+    const view = passage(position, i, flight);
+    if (!view.visible) {
+      if (layer.style.visibility !== 'hidden') layer.style.visibility = 'hidden';
+      continue;
+    }
+    if (layer.style.visibility !== 'visible') layer.style.visibility = 'visible';
+    const { alpha, incoming, outgoing, text } = view;
+    const s = states[i];
+    layer.style.opacity = alpha;
+    const inert = text < 0.2;
+    if (layer.inert !== inert) layer.inert = inert;
+    switch (s.id) {
+      case 'drop':
+        drawHero(frame, view, s, pose);
+        break;
+      case 'pair':
+        drawPortal(gate, frame, view, s);
+        for (const node of layer.querySelectorAll('.lock>*,.peer')) node.style.opacity = text;
+        el('.qr i').style.top = s.progress * 100 + '%';
+        break;
+      case 'resume':
+        drawTerrain(terrain, frame, view, s);
+        el('.sun').style.transform = `translateY(${(1 - incoming) * 160}px) scale(${1 + outgoing * 1.85})`;
+        el('.transfer').style.opacity = el('.timeline').style.opacity = text;
+        el('.transfer').style.transform = `translateY(${(1 - incoming - outgoing) * 90}px)`;
+        break;
+      case 'read':
+        drawBook(view, s);
+        break;
+      case 'music':
+        drawSound(view, s, dt);
+        break;
+      case 'edit':
+        layer.style.clipPath =
+          incoming >= 1
+            ? 'none'
+            : `circle(${incoming * 112}vmax at ${frame.mobile ? 50 : 21}% ${frame.mobile ? 28 : 52}%)`;
+        el('.edit-title').style.opacity = s.phase === 'active' ? 0 : text;
+        el('.grading').style.opacity = el('.finder').style.opacity = text;
+        break;
     }
   }
-}
-function perspective(distance) {
-  const m = new DOMMatrix();
-  m.m34 = -1 / distance;
-  return m;
-}
-
-// Project each light source from the same matrix as the model. This keeps
-// the beam attached to the glass without a layout read on every frame.
-function model(element, pose, isLaptop, hinge, s) {
-  const [x, y, size, rx, ry, rz] = pose,
-    still = s.id === 'edit' && s.phase === 'active';
-  const float = still || s.reduced ? 0 : Math.sin(clock * 0.75 + (isLaptop ? 1.8 : 0));
-  const orbit = still ? 0 : orbitX * 8;
-  let matrix = new DOMMatrix()
-    .translate(x, y + float * size * 0.019)
-    .scale(size / (isLaptop ? 720 : 300))
-    .multiply(perspective(isLaptop ? 2250 : 1550))
-    .rotate(0, 0, rz + float);
-  const pitch = rx - (still ? 0 : orbitY * 5);
-  if (isLaptop) matrix = matrix.rotate(pitch, 0, 0).rotate(0, ry + orbit, 0);
-  else matrix = matrix.rotate(0, ry + orbit, 0).rotate(pitch, 0, 0);
-  element.style.transform = matrix.toString();
-  const anchor = isLaptop
-    ? matrix
-        .rotate(hinge, 0, 0)
-        .transformPoint(new DOMPoint(s.id === 'drop' ? 135 : s.id === 'pair' ? -143 : 0, -215, 0))
-    : matrix.transformPoint(new DOMPoint(36, s.id === 'drop' ? -37 : 0, 0));
-  return { x: anchor.x / anchor.w, y: anchor.y / anchor.w };
-}
-function object(path, s, fade) {
-  const { id, progress, phase, reduced } = s;
-  if (!fade || id === 'pair' || id === 'edit') {
-    cargo.hidden = true;
-    return;
-  }
-  cargo.hidden = false;
-  const { unit, record } = path;
-  if (id === 'music') {
-    cargo.style.opacity = fade;
-    cargo.style.transform = new DOMMatrix()
-      .translate(record[0], record[1])
-      .scale((record[2] / 320) * (0.78 + 0.22 * fade))
-      .multiply(perspective(1250))
-      .rotate(-9, -17, 4 + orbitX * 7)
-      .translate(-160, -160)
-      .toString();
-    cargo.firstElementChild.style.transform = `rotate(${spin}deg)`;
-    return;
-  }
-  const running = phase !== 'idle';
-  const t = running ? (reduced ? 0.5 : smooth(progress)) : 0.488 + Math.sin(clock * 0.61) * 0.02;
-  const p = transferPoint(path, id === 'drop' ? t : 1 - t);
-  const scale =
-    phase === 'done' ? 0 : running && !reduced ? smooth(progress * 6) * smooth((1 - progress) * 6) : 1;
-  const float = reduced || phase === 'offline' ? 0 : Math.sin(clock * 1.7);
-  let size = unit * { drop: 0.123, read: 0.114, resume: 0.073 }[id] * (frame.mobile ? 1.42 : 1);
-  const [cx, cy] = id === 'resume' ? [65, 65] : id === 'read' ? [127, 167] : [90, 67];
-  const yaw =
-    id === 'resume' ? -31 + float * 9 + progress * 360 * (reduced ? 0 : 1) : id === 'read' ? 25 : -25;
-  cargo.style.transform = new DOMMatrix()
-    .translate(p.x, p.y)
-    .scale(((Math.max(0.001, scale) * size * (0.69 + 0.31 * fade)) / (cx * 2)) * (0.91 + p.z / unit))
-    .multiply(perspective(750))
-    .rotate(0, 0, (id === 'drop' ? 12 : -6) + float * 2)
-    .rotate(id === 'resume' ? -21 : -10, yaw + orbitX * 14 + (t - 0.5) * 38, 0)
-    .translate(-cx, -cy)
-    .toString();
-  cargo.style.opacity = fade * scale;
-}
-export function renderScene(s, position, dt, bins, flight) {
-  if (s.reduced) {
-    orbitX = orbitY = clock = particles = spin = 0;
-    position = s.chapter;
-  } else {
-    const response = 1 - Math.exp(-dt * 6);
-    orbitX += (targetX - orbitX) * response;
-    orbitY += (targetY - orbitY) * response;
-    clock += dt;
-    if (s.phase !== 'offline' && s.phase !== 'paused') particles += dt * (s.phase === 'playing' ? 2 : 1);
-    if (s.id === 'music' && s.phase === 'playing') spin += dt * 78;
-  }
-
-  const camera = cameraAt(position, frame),
-    light = exposure(position, flight);
-  direct(position, camera, light);
-  const a = model(phone, camera.phone, false, camera.lid, s);
-  const b = model(laptop, camera.laptop, true, camera.lid, s);
-  const path = { ...frame, ...camera, a, b, id: s.id };
-  renderLight(back, front, path, s, particles, s.reduced ? null : bins, light.details);
-  object(path, s, light.details);
+  return !reduced && Math.max(Math.abs(x - targetX), Math.abs(y - targetY)) > 0.001;
 }

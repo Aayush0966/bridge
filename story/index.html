@@ -14,6 +14,7 @@
     <link rel="preload" href="assets/DMSans_700Bold.woff" as="font" type="font/woff" crossorigin />
     <link rel="stylesheet" href="story.css" />
     <link rel="stylesheet" href="devices.css" />
+    <link rel="stylesheet" href="chapters.css" />
     <script type="module" src="js/story.js"></script>
   </head>
   <body>
@@ -87,15 +88,201 @@
       </symbol>
     </svg>
     <main class="stage">
-      <div class="atmosphere"></div>
-      <div class="horizon"></div>
-      <div class="world">
-        <canvas class="ambient"></canvas>
-        <div class="rig laptop" aria-hidden="true"></div>
-        <div class="rig phone" aria-hidden="true"></div>
-        <canvas class="light"></canvas>
-        <div class="cargo" aria-hidden="true"></div>
-      </div>
+      <section class="set opening" aria-label="Bridge Drop">
+        <div class="atmosphere"></div>
+        <div class="world" aria-hidden="true">
+          <div class="rig laptop"></div>
+          <div class="rig phone"></div>
+          <canvas class="light"></canvas>
+          <div class="cargo drop"><div></div></div>
+        </div>
+        <div class="copy">
+          <div class="feature"><b>01</b> /　Bridge Drop</div>
+          <h1><span>Copy here.</span><em>Paste there.</em></h1>
+          <p class="description">
+            Share a screenshot from Android and paste it on your Linux laptop over Wi-Fi.
+          </p>
+          <div class="actions"><button class="demo primary"></button></div>
+          <div class="status"></div>
+        </div>
+      </section>
+      <section class="set pairing" aria-label="Pairing" inert>
+        <canvas class="gate" aria-hidden="true"></canvas>
+        <div class="lock">
+          <div class="eyebrow">02　/　Pairing</div>
+          <h2>Pair once.</h2>
+          <div class="code">
+            <div class="qr"><i></i></div>
+            <div class="digits">482 916</div>
+            <svg class="linked"><use href="#check" /></svg>
+          </div>
+          <p class="pair-instruction">Scan the invitation, then compare the codes.</p>
+          <button class="primary pill"></button>
+        </div>
+        <div class="peer mobile-peer">
+          <svg viewBox="0 0 38 26" fill="currentColor" aria-hidden="true">
+            <path d="M1 24Q2 8 19 8T37 24Z" />
+            <path
+              d="M12 12 6 2m20 10 6-10"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+            />
+            <g fill="#06202c">
+              <circle cx="11" cy="17" r="1.8" />
+              <circle cx="27" cy="17" r="1.8" />
+            </g></svg
+          >Android<small>Waiting</small>
+        </div>
+        <div class="peer linux-peer">
+          <svg viewBox="0 0 30 30" aria-hidden="true">
+            <path d="m15 1 4 9-5-3 6 5 8 16-10-5c1-11-7-10-6 0L2 28z" fill="currentColor" />
+          </svg>
+          CachyOS<small>Waiting</small>
+        </div>
+      </section>
+      <section class="set crossing" aria-label="Resumable transfers" inert>
+        <div class="sun"></div>
+        <canvas class="terrain" aria-hidden="true"></canvas>
+        <div class="transfer">
+          <div class="eyebrow">03　/　File transfer</div>
+          <div class="percent" aria-hidden="true"><b>50</b><span>%</span></div>
+          <h2>Wi-Fi dropped.</h2>
+          <p>Half the file is already on Android. Reconnect to send the rest.</p>
+          <button class="pill primary"></button>
+        </div>
+        <div class="timeline">
+          <div><strong>Bridge.apk</strong><span>64 MB / 128 MB</span></div>
+          <div
+            class="rule"
+            role="progressbar"
+            aria-label="Transfer to Android"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <i></i>
+          </div>
+        </div>
+      </section>
+      <section class="set journal" aria-label="Browser handoff" inert>
+        <div class="paper-light"></div>
+        <div class="journal-stage">
+          <div class="book">
+            <div class="page recto">
+              <div class="plate"></div>
+              <div class="folio"><span>Eastern Himalaya</span><span>07</span></div>
+            </div>
+            <div class="page verso">
+              <div class="folio"><span>Field Notes</span><span>Vol. 01</span></div>
+              <div class="mont">
+                <svg
+                  viewBox="0 0 82 38"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M1 35 22 14l6 5L43 2l9 13 6-4 23 24M14 33l10-12-2 7L39 11l-5 12 9-7 10 11-3-9 17 16M43 2l-1 10 7 6M58 11l-1 8 7 2 7 10"
+                  />
+                </svg>
+              </div>
+              <h2>Above the<br /><em>cloud line.</em></h2>
+              <div class="byline">A trail journal　·　Dusk</div>
+              <p>
+                The last patch of sun moved up the ridge. By the time I found my camera, only the summit
+                was still gold.
+              </p>
+            </div>
+            <div class="page cover-page" aria-hidden="true">
+              <small>Field Notes　/　07</small><strong>Above the<br />cloud line.</strong
+              ><span>Opened on Android</span>
+            </div>
+          </div>
+        </div>
+        <div class="handoff">
+          <div>
+            <div class="eyebrow">04　/　Browser handoff</div>
+            <p>Send the link to your phone to keep reading.</p>
+          </div>
+          <button class="primary pill"></button>
+        </div>
+      </section>
+      <section class="set sound" aria-label="Morphenium music remote" inert>
+        <div class="console" aria-hidden="true">
+          <div class="plinth">
+            <div class="platter">
+              <div class="record">
+                <i class="band"></i>
+                <div class="label"></div>
+              </div>
+              <div class="groove"></div>
+              <div class="pin"></div>
+            </div>
+            <div class="arm-pivot">
+              <div class="arm-shaft"><i></i><b></b></div>
+            </div>
+            <div class="lamp"></div>
+            <div class="speed">33 ⅓</div>
+            <div class="screw"></div>
+          </div>
+        </div>
+        <div class="player">
+          <div class="eyebrow">05　/　Morphenium</div>
+          <h2>Last Light</h2>
+          <p>Control your laptop’s music from your phone.</p>
+          <div class="wave">
+            <canvas aria-hidden="true"></canvas
+            ><input aria-label="Track position" type="range" value="0" min="0" max="1000" />
+          </div>
+          <div class="times"><span>0:00</span><span>0:16</span></div>
+          <div class="transport">
+            <button class="previous" aria-label="Previous track">
+              <svg><use href="#next" /></svg>
+            </button>
+            <button class="play-song" aria-label="Play track">
+              <svg><use href="#play" /></svg>
+            </button>
+            <button class="next" aria-label="Next track">
+              <svg><use href="#next" /></svg>
+            </button>
+            <label class="volume-control">
+              <svg
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M3 9h4l5-4v14l-5-4H3zm13-1q4 4 0 8m3-11q7 7 0 14" />
+              </svg>
+              <input type="range" aria-label="Music volume" value="32" min="0" max="100" />
+            </label>
+          </div>
+          <div class="songs"></div>
+          <div class="music-error" role="status"></div>
+        </div>
+      </section>
+      <section class="set studio" aria-label="Remote input" inert>
+        <div class="scene-image"></div>
+        <div class="matte"></div>
+        <div class="finder" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="edit-title">
+          <div class="eyebrow">06　/　Remote input</div>
+          <h2>One last edit.</h2>
+          <p>Use the phone as a trackpad to warm up the opening photo.</p>
+        </div>
+        <div class="grading">
+          <div class="temp"><span>Cool</span><strong>Warmth　50%</strong><span>Warm</span></div>
+          <div class="dial">
+            <input type="range" aria-label="Photo warmth" min="0" max="100" value="50" disabled />
+          </div>
+          <div class="edit-buttons">
+            <button class="primary pill"></button><button class="stop" hidden>Reset</button>
+          </div>
+        </div>
+      </section>
       <header>
         <button class="brand" aria-label="Bridge, back to start">
           <svg aria-hidden="true"><use href="#arch" /></svg>Bridge
@@ -106,24 +293,6 @@
           </svg>
         </button>
       </header>
-      <section class="copy" aria-labelledby="headline">
-        <div class="feature"></div>
-        <h1 id="headline"><span>Copy here.</span><em>Paste there.</em></h1>
-        <p class="description"></p>
-        <div class="actions">
-          <button class="demo">
-            <svg aria-hidden="true"><use href="#play" /></svg><span>Play transfer</span>
-          </button>
-          <button class="skip" hidden title="Next track" aria-label="Next track">
-            <svg aria-hidden="true"><use href="#next" /></svg>
-          </button>
-          <label class="level" hidden
-            >Volume<input type="range" min="0" max="100" value="32" aria-label="Music volume"
-          /></label>
-          <button class="stop" hidden>Stop</button>
-        </div>
-        <div class="status"></div>
-      </section>
       <footer>
         <button class="explore">
           <span class="mouse"></span><span class="hint">Scroll to explore</span>
