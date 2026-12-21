@@ -1,0 +1,6 @@
+/out/
+*.jks
+*.p12
+*.apk
+*.class
+__pycache__/
