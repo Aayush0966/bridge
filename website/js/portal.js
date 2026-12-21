@@ -2,14 +2,20 @@ const tau = 2 * Math.PI;
 // Sweep a bundle of elliptical helices through a perspective projection.
 // Each strand winds around the torus, changing both its radius and depth.
 export function ringPoint(u, v, a, b) {
+  const out = [0, 0, 0];
+  projectRing(u, v, Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), out);
+  return out;
+}
+// Use precomputed projection coefficients and a reusable point buffer in loops.
+function projectRing(u, v, ca, sa, cb, sb, out) {
   const radius = 1 + 0.124 * Math.cos(v);
-  let x = radius * Math.cos(u),
-    y = radius * Math.sin(u),
-    z = 0.182 * Math.sin(v);
-  [y, z] = [y * Math.cos(a) - z * Math.sin(a), z * Math.cos(a) + y * Math.sin(a)];
-  [x, z] = [x * Math.cos(b) + z * Math.sin(b), z * Math.cos(b) - x * Math.sin(b)];
-  const scale = 3.85 / (3.85 - z);
-  return [x * scale, y * scale, z];
+  const x = radius * Math.cos(u), y = radius * Math.sin(u), z = 0.182 * Math.sin(v);
+  const pitchY = y * ca - z * sa, pitchZ = z * ca + y * sa;
+  const qx = x * cb + pitchZ * sb, qz = pitchZ * cb - x * sb;
+  const scale = 3.85 / (3.85 - qz);
+  out[0] = qx * scale;
+  out[1] = pitchY * scale;
+  out[2] = qz;
 }
 const hues = ['#2ef7dc', '#3971ff', '#826cff', '#74f6ff', '#a5fffb', '#79ffcc'];
 function spectrum(ctx, r, ready) {
@@ -72,8 +78,11 @@ export function drawPortal(ctx, f, view, s) {
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineJoin = 'round';
   // Reduce strand count on narrower displays while preserving the silhouette.
-  const count = mobile ? 40 : 56;
-  const segments = mobile ? 110 : 140;
+  const count = f.lowDetail ? 23 : 36;
+  const segments = f.lowDetail ? 64 : 96;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const point = [0, 0, 0];
+  const project = (u, v) => projectRing(u, v, ca, sa, cb, sb, point);
   ctx.strokeStyle = gradient;
   for (let strand = 0; strand < count; strand++) {
     const p = strand / count;
@@ -86,16 +95,17 @@ export function drawPortal(ctx, f, view, s) {
         3 * u +
         Math.sin(u * 4 - time * 0.47) * 1.64 +
         p * 0.92 * Math.sin(6 * u + time * 0.3);
-      const [px, py] = ringPoint(u, v, a, b);
-      ctx.lineTo(px * r, py * r);
+      project(u, v);
+      ctx.lineTo(point[0] * r, point[1] * r);
     }
     ctx.globalAlpha = strand % 8 === 0 ? 0.43 : strand % 4 === 0 ? 0.26 : 0.148;
     ctx.lineWidth = (strand % 9 === 0 ? 2.3 : 0.88) * Math.max(0.73, r / 370);
     ctx.stroke();
   }
-  for (let i = 0; i < 700; i++) {
+  for (let i = 0; i < (f.lowDetail ? 190 : 360); i++) {
     const phase = i * 2.39996 + time * 0.11;
-    const [px, py, z] = ringPoint(phase, i * 13.93 + time * 0.44, a, b);
+    project(phase, i * 13.93 + time * 0.44);
+    const [px, py, z] = point;
     const k = 1 + 0.24 * Math.pow(Math.sin(i * 25.081), 9);
     const size = Math.max(0.46, r * (0.0028 + 0.0019 * z) * (i % 15 === 0 ? 2.15 : 1));
     ctx.globalAlpha = 0.56 + 0.4 * Math.sin(i * 7.5 + time * 1.3);
@@ -105,7 +115,8 @@ export function drawPortal(ctx, f, view, s) {
   // Moving needles pinpoint the ends of the handshake.
   for (let i = 0; i < 2; i++) {
     const phi = (i ? Math.PI : 0) + (ready ? 0.3 : 0.7) * Math.sin(time * 0.47) + scan * tau;
-    const [px, py] = ringPoint(phi, time * 0.48 + phi * 3, a, b);
+    project(phi, time * 0.48 + phi * 3);
+    const [px, py] = point;
     const x0 = r * px,
       y0 = r * py;
     const flare = ctx.createRadialGradient(x0, y0, 0, x0, y0, r * 0.21);

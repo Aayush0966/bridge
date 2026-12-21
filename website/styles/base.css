@@ -1,17 +1,17 @@
 @font-face {
   font-family: DM;
-  src: url(assets/DMSans_400Regular.woff) format('woff');
+  src: url(../assets/DMSans_400Regular.woff) format('woff');
   font-display: swap;
 }
 @font-face {
   font-family: DM;
-  src: url(assets/DMSans_700Bold.woff) format('woff');
+  src: url(../assets/DMSans_700Bold.woff) format('woff');
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
   font-family: Cormorant;
-  src: url(assets/CormorantGaramond_400Regular.woff) format('woff');
+  src: url(../assets/CormorantGaramond_400Regular.woff) format('woff');
   font-display: swap;
 }
 * {
@@ -30,11 +30,11 @@
   font-family: DM, Arial, sans-serif;
 
   overscroll-behavior-y: none;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: #365b6d #030612;
 }
-::-webkit-scrollbar {
-  display: none;
-}
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: #365b6d; border-radius: 8px; }
 body,
 h1,
 h2,
@@ -147,16 +147,16 @@ header {
   height: 0.92em;
   color: var(--accent);
 }
-.chapters {
+.feature-menu {
   gap: 1.05em;
   font-size: clamp(1rem, 1.2vw, 1.35rem);
   font-weight: 400;
 }
-.chapters svg {
+.feature-menu svg {
   width: 1.45em;
   transition: transform 0.24s;
 }
-.chapters:hover svg {
+.feature-menu:hover svg {
   transform: scaleX(0.7);
 }
 .copy {
@@ -270,7 +270,7 @@ footer {
   margin-top: 4px;
   background: currentColor;
   border-radius: 4px;
-  animation: wheel 2.4s infinite;
+  animation: wheel 2.4s 3;
 }
 @keyframes wheel {
   0%,
@@ -337,8 +337,7 @@ dialog {
   overscroll-behavior: contain;
 }
 dialog::backdrop {
-  backdrop-filter: blur(14px);
-  background: #02041282;
+  background: #020412c9;
 }
 dialog[open] {
   animation: appear 0.25s ease-out;
@@ -349,8 +348,7 @@ dialog[open] {
     transform: translateY(-8px);
   }
 }
-.menu-title,
-.motion {
+.menu-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -398,31 +396,6 @@ dialog p {
   font-size: 0.875rem;
   line-height: 1.5;
 }
-.motion {
-  width: 100%;
-  font-size: 0.93rem;
-}
-.motion i {
-  background: #3b455c;
-  width: 40px;
-  padding: 3px;
-  border-radius: 20px;
-}
-.motion i::after {
-  display: block;
-  content: '';
-  border-radius: 50%;
-  width: 18px;
-  height: 18px;
-  background: white;
-}
-.motion[aria-pressed='true'] i {
-  background: var(--accent);
-}
-.motion[aria-pressed='true'] i::after {
-  transform: translateX(16px);
-  background: #040618;
-}
 html:has(dialog[open]) {
   overflow: hidden;
 }
@@ -440,7 +413,7 @@ html:has(dialog[open]) {
   .brand {
     font-size: 1.4rem;
   }
-  .chapters {
+  .feature-menu {
     font-size: 0.95rem;
     gap: 0.7em;
   }
@@ -530,7 +503,7 @@ html:has(dialog[open]) {
   .brand {
     font-size: 1.23rem;
   }
-  .chapters {
+  .feature-menu {
     font-size: 0.96rem;
   }
   .copy {
@@ -559,7 +532,7 @@ html:has(dialog[open]) {
     bottom: -1.7em;
   }
 }
-/* Native scroll is the timeline. Keep chapter stops for reduced motion. */
+/* Native scroll is the timeline. Keep feature stops for reduced motion. */
 .stops > div:last-child {
   height: 100dvh;
 }

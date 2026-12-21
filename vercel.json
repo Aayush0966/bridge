@@ -1,3 +1,5 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/story/$1" }]
+  "framework": null,
+  "outputDirectory": "website",
+  "buildCommand": ""
 }
