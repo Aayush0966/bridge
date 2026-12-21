@@ -25,8 +25,8 @@
   );
   --palm: linear-gradient(110deg, #4b8cab, #254662 15%, #132540 41%, #264165 65%, #636694 83%, #142d4c);
   --frame: #050811;
-  --screen: url(assets/borealis.webp);
-  --shot: url(assets/summit.webp);
+  --screen: url(../assets/borealis.webp);
+  --shot: url(../assets/summit.webp);
   --key: #07162b;
   --key-ink: #d4e1ff;
   --panel: #060f23bc;
@@ -46,7 +46,7 @@
 .cargo {
   top: 0;
   left: 0;
-  will-change: transform;
+
 }
 .handset {
   width: 300px;

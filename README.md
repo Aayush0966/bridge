@@ -2,27 +2,47 @@
 
 Wireless file sharing, media controls and device handoff between Android and CachyOS with Hyprland.
 
-**Live tour:** [bridge.lowkeybuilds.dev](https://bridge.lowkeybuilds.dev) · [Vercel deployment](https://bridge-khaki-beta.vercel.app)
+**Website:** [bridge.lowkeybuilds.dev](https://bridge.lowkeybuilds.dev) · [Vercel deployment](https://bridge-khaki-beta.vercel.app)
 
-Bridge connects a CachyOS laptop running Hyprland with an Android phone over Wi-Fi. Pair once, then share files, pass a link between devices or control music without plugging anything in. The first release is designed to work at home with the internet disconnected, with no account, USB setup, root access or debugging mode required for the core features.
+Pair once, then share files, pass a link between devices or control music over local Wi-Fi. The first release is designed for use without an internet connection, account, USB setup, root access or debugging mode for the core features.
 
-## Explore
+The website demonstrates six planned features with interactive, simulated workflows. The native Android and Linux apps are still in development planning.
 
-- [Aurora tour](https://bridge.lowkeybuilds.dev) — a six-chapter interactive walkthrough of Bridge Drop, pairing, resumable file transfer, browser handoff, Morphenium playback and remote input. The devices and connection are simulated in the browser.
-- [Project plan](project.md) — architecture, pairing and trust model, transport, and roadmap.
-- [Tour notes](story/README.md) — how the Aurora scenes are rendered and controlled.
+## Project structure
 
-## Run the tour locally
-
-```bash
-python3 -m http.server 8000 --directory story
+```
+website/          Static landing page
+  index.html
+  assets/         Local fonts, images and audio previews
+  styles/         Base, device and feature styles
+  js/             Entry point, navigation, simulations and rendering
+docs/
+  architecture.md Product architecture and roadmap
+  website.md      Landing page rendering and interaction guide
+tests/            Offline tests for navigation, simulations and rendering
+vercel.json       Static website deployment configuration
 ```
 
-Then open http://localhost:8000/. The tour uses browser modules and local assets and needs no build step.
+## Development
 
-## Status
+Serve the landing page locally from the repository root.
 
-Proposed architecture and roadmap. The Android and Linux applications are not built yet; this repository holds the project plan and the interactive tour.
+```sh
+python3 -m http.server 8000 --directory website
+```
+
+Open [localhost:8000](http://localhost:8000/). The website has no build step or package dependencies. Vercel publishes the contents of `website/` at the root domain.
+
+Run the offline tests using Node.js 22 or later.
+
+```sh
+node --test tests/*.test.mjs
+```
+
+## Documentation
+
+- [Architecture and roadmap](docs/architecture.md) — pairing, trust, transport and planned platform integration.
+- [Website development](docs/website.md) — feature previews, rendering, performance budgets and navigation.
 
 ## License
 

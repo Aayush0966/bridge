@@ -15,9 +15,9 @@ function flare(ctx, x, y, r, color) {
   ctx.fillStyle = g;
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
-function dust(ctx, w, h, time, drift = 0) {
+function dust(ctx, w, h, time, drift = 0, lowDetail = false) {
   ctx.fillStyle = '#acdaff';
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < (lowDetail ? 100 : 210); i++) {
     const x = frac(i * 0.61803399 + 0.009 * Math.sin(i * 52.7) + drift * (i % 7) * 0.003);
     const y = frac(i * 0.39633 + 0.097 * Math.cos(i * 4.21) - time * 0.001 * (i % 5));
     const size = i % 9 === 0 ? 1.85 : 0.94;
@@ -45,8 +45,9 @@ export function drawTab(ctx, f, view, s, stack) {
   const p = f.reduced ? Number(s.phase === 'done') : s.progress;
   const pose = tabPose(p, enter, leave);
   const lift = Math.sin(Math.PI * p);
-  stack.style.width = pose.width + 'em';
-  stack.style.height = pose.height + 'em';
+  const nextWidth = pose.width + 'em', nextHeight = pose.height + 'em';
+  if (stack.style.width !== nextWidth) stack.style.width = nextWidth;
+  if (stack.style.height !== nextHeight) stack.style.height = nextHeight;
   stack.style.transform = `translate3d(${-enter * 68 + leave * 87 + lift * 29}%,${enter * 55 - leave * 46 + Math.sin(0.82 * t) * 1.55}%,0) rotateZ(${pose.roll + x * 4}deg) rotateY(${pose.yaw + x * 12}deg) rotateX(${7 - y * 9}deg) scale(${pose.scale})`;
   for (let i = 0; i < 3; i++) {
     const distance = (3 - i) * pose.spread;
@@ -59,17 +60,18 @@ export function drawTab(ctx, f, view, s, stack) {
     unit = Math.min(w * (mobile ? 0.7 : 0.4), h * (mobile ? 0.4 : 0.74));
   ctx.clearRect(0, 0, w, h);
   ctx.save();
-  dust(ctx, w, h, t, x);
+  dust(ctx, w, h, t, x, f.lowDetail);
   ctx.translate(cx, cy);
   ctx.rotate(-0.28 + 0.05 * x);
   const paint = gradient(ctx, unit * 0.63, ['#7b80ff', '#40dfff', '#7bffe5', '#428bff']);
   ctx.globalCompositeOperation = 'lighter';
   // Twist each orbit through the depth of the stack.
-  for (let n = 0; n < 42; n++) {
-    const v = n / 41;
+  const strands = f.lowDetail ? 20 : 30, samples = f.lowDetail ? 56 : 80;
+  for (let n = 0; n < strands; n++) {
+    const v = n / (strands - 1);
     ctx.beginPath();
-    for (let j = 0; j <= 104; j++) {
-      const a = (tau * j) / 104,
+    for (let j = 0; j <= samples; j++) {
+      const a = (tau * j) / samples,
         z = Math.sin(a) * 0.37,
         r = 1 / (1 - z * 0.47);
       const width = 0.68 + 0.19 * v + 0.04 * Math.sin(a * 4 + t * 0.59 + v * 2);
@@ -83,7 +85,7 @@ export function drawTab(ctx, f, view, s, stack) {
     ctx.strokeStyle = paint;
     ctx.stroke();
   }
-  for (let i = 0; i < 510; i++) {
+  for (let i = 0; i < (f.lowDetail ? 150 : 280); i++) {
     const a = tau * i * 0.618 + t * 0.18 + p * 3,
       r = 1 / (1 - Math.sin(a) * 0.174);
     const k = 0.92 + 0.23 * frac(i * 1.75 + 0.37 * Math.sin(i * 3.38));
@@ -124,13 +126,13 @@ export function drawSignal(ctx, f, view, track, bins) {
   const paint = gradient(ctx, w * 0.51, tints[track], -w * 0.51);
   ctx.clearRect(0, 0, w, h);
   ctx.save();
-  dust(ctx, w, h, t, x);
+  dust(ctx, w, h, t, x, f.lowDetail);
   ctx.translate(w * 0.5, mid);
   ctx.rotate(enter * -0.56 + leave * 0.57 + x * 0.055);
   ctx.scale(1 + enter * 0.4 + leave * 0.48, 1 + leave * 1.3);
   ctx.globalCompositeOperation = 'lighter';
-  const count = mobile ? 50 : 72,
-    samples = mobile ? 97 : 166;
+  const count = f.lowDetail ? 24 : 40,
+    samples = f.lowDetail ? 64 : 105;
   const gain = new Float32Array(samples + 1);
   const bass = bins ? (bins[1] + bins[2] + bins[3] + bins[4]) / 1020 : 0;
   for (let i = 0; i <= samples; i++) {
@@ -146,7 +148,7 @@ export function drawSignal(ctx, f, view, track, bins) {
       const [px, py, z] = signalPoint(u, v, t, gain[i], track);
       const sy = (0.226 * Math.tanh(py / 0.226) + y * 0.033 * z) * span;
       ctx.lineTo(px * w, sy);
-      if ((i + n * 3) % 5 === 0) {
+      if ((i + n * 3) % 9 === 0) {
         ctx.globalAlpha = 0.53;
         ctx.fillStyle = paint;
         const s = 1.05 + v * 0.66;
@@ -166,7 +168,7 @@ export function drawSignal(ctx, f, view, track, bins) {
       ctx.stroke();
     }
   }
-  for (let i = 0; i < 340; i++) {
+  for (let i = 0; i < (f.lowDetail ? 90 : 180); i++) {
     const u = frac(i * 0.618 + t * 0.032),
       v = frac(i * 0.414);
     const [a, b] = signalPoint(u, v, t, gain[Math.floor(u * samples)], track);
@@ -204,7 +206,7 @@ export function drawVista(ctx, f, view, picture, warmth, reflection) {
   ['#5a6cae', '#174f78', '#092548', '#040d24', '#020511'].forEach((c, i) => sky.addColorStop(i / 4, c));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-  dust(ctx, w, horizon, t, x);
+  dust(ctx, w, horizon, t, x, f.lowDetail);
   ctx.translate(cx, horizon);
   ctx.save();
   ctx.beginPath();
@@ -225,12 +227,13 @@ export function drawVista(ctx, f, view, picture, warmth, reflection) {
   ctx.restore();
   const arcPaint = gradient(ctx, r, ['#4efde0', '#8aa8ff', '#8866fd']);
   ctx.globalCompositeOperation = 'lighter';
-  const count = mobile ? 38 : 54;
+  const count = f.lowDetail ? 23 : 34;
+  const samples = f.lowDetail ? 64 : 88;
   for (let n = 0; n < count; n++) {
     const v = n / count;
     ctx.beginPath();
-    for (let i = 0; i <= 110; i++) {
-      const [px, py] = archPoint(i / 110, v, t);
+    for (let i = 0; i <= samples; i++) {
+      const [px, py] = archPoint(i / samples, v, t);
       ctx.lineTo(r * px, r * py);
     }
     ctx.strokeStyle = arcPaint;
@@ -238,7 +241,7 @@ export function drawVista(ctx, f, view, picture, warmth, reflection) {
     ctx.lineWidth = n % 9 === 0 ? 1.6 : 0.82;
     ctx.stroke();
   }
-  for (let n = 0; n < 780; n++) {
+  for (let n = 0; n < (f.lowDetail ? 200 : 385); n++) {
     const u = frac(n * 0.61731 + t * 0.024),
       v = frac(n * 0.4528);
     const [px, py] = archPoint(u, v, t);
@@ -263,7 +266,7 @@ export function drawVista(ctx, f, view, picture, warmth, reflection) {
   const depth = Math.min(r * 0.64, h - horizon);
   // Snapshot once. Copying the main canvas into itself per band can
   // force a full GPU readback on each iteration.
-  const bands = 90;
+  const bands = reflection.canvas.height;
   const buffer = reflection.canvas;
   const sourceH = depth * 1.42;
   reflection.drawImage(

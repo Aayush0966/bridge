@@ -51,6 +51,10 @@ export function spectrum() {
 export function time() {
   return current >= 0 && audio.duration ? audio.currentTime / audio.duration : 0;
 }
+export function onChange(callback) {
+  for (const event of ['loadedmetadata', 'durationchange', 'seeked', 'pause', 'playing'])
+    audio.addEventListener(event, callback);
+}
 export function onEnd(callback) {
   audio.addEventListener('ended', callback);
 }
