@@ -35,7 +35,8 @@ For an address change, Bridge can use Avahi on Linux with Android network servic
 | Goal | Steps |
 | --- | --- |
 | Screenshot to desktop | Use Android's share sheet, select Bridge, then Send. Accept on Linux and press Copy image. Paste into an application that accepts images. |
-| File or folder | Choose Send files. Folders are packed as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Accept each offer. The sender can pause, resume or cancel. Nothing is installed or opened automatically. |
+| Quick access | Edit Android Quick Settings and add **Bridge Drop**. Unlock and tap the tile to choose a file or folder. |
+| File or folder | Choose Send files, or drag local files onto the Linux window and confirm. Folders are packed as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Accept each offer. The sender can pause, resume or cancel. Nothing is installed or opened automatically. |
 | Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. Keep enough room for temporary and final copies. |
 | Text or web page | Enable Text and links on both ends. Type or paste into Bridge, or share a URL from Android. Copy the result or open the link explicitly. Incoming text expires after two minutes, or immediately on disconnect. |
 | Music | Enable Media controls on Linux. Launch Morphenium or another MPRIS player. Use Music on the phone to seek, change volume or control playback where supported. |

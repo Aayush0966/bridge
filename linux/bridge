@@ -46,7 +46,7 @@ def cli(args):
         return
     with connect() as client:
         if args == ['watch']:
-            ipc(client, {'op': 'watch'})
+            ipc(client, {'op': 'indicator'})
             previous = None
             for line in client.makefile():
                 s = json.loads(line)
@@ -92,7 +92,7 @@ if len(sys.argv) > 1:
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('WebKit2', '4.1')
-from gi.repository import Gtk, Gio, GLib, WebKit2
+from gi.repository import Gtk, Gdk, Gio, GLib, WebKit2
 
 
 class Window(Gtk.Application):
@@ -115,6 +115,9 @@ class Window(Gtk.Application):
         manager.register_script_message_handler('bridge')
         manager.connect('script-message-received::bridge', self.command)
         self.web = WebKit2.WebView.new_with_user_content_manager(manager)
+        self.web.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)
+        self.web.drag_dest_add_uri_targets()
+        self.web.connect('drag-data-received', self.dropped)
         prefs = self.web.get_settings()
         prefs.set_enable_javascript(True)
         prefs.set_allow_universal_access_from_file_urls(False)
@@ -125,6 +128,37 @@ class Window(Gtk.Application):
         self.web.load_uri(self.page)
         self.window.add(self.web)
         self.window.show_all()
+
+    def dropped(self, web, context, x, y, data, info, stamp):
+        # Only act on a native desktop drop. Page scripts cannot submit arbitrary paths.
+        web.stop_emission_by_name('drag-data-received')
+        paths = []
+        for uri in data.get_uris() or []:
+            parsed = urlsplit(uri)
+            if parsed.scheme != 'file' or parsed.netloc not in ('', 'localhost'):
+                continue
+            path = Gio.File.new_for_uri(uri).get_path()
+            if path and not Path(path).is_symlink() and (Path(path).is_file() or Path(path).is_dir()):
+                paths.append(path)
+        if not paths:
+            return
+        device = status()
+        ready = device['paired'] and len(paths) <= 32
+        title = 'Send to ' + device['peer'] + '?' if ready else (
+            'Choose up to 32 items' if device['paired'] else 'Pair your phone first')
+        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
+                                   buttons=Gtk.ButtonsType.CANCEL, text=title)
+        if ready:
+            details = '\n'.join(Path(path).name for path in paths[:5])
+            if len(paths) > 5:
+                details += f'\n+ {len(paths)-5} more'
+            dialog.format_secondary_text(details + '\n\nFolders are sent as ZIP files.')
+            dialog.add_button('Send', Gtk.ResponseType.ACCEPT)
+        response = dialog.run()
+        dialog.destroy()
+        if ready and response == Gtk.ResponseType.ACCEPT:
+            for path in paths:
+                ipc(self.client, {'op': 'send', 'path': path})
 
     def shutdown(self, *_):
         try:

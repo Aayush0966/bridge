@@ -137,7 +137,7 @@ public final class Hub extends Service implements Peer.Host {
         PendingIntent.getService(
             this, 1, new Intent(this, Hub.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
     return new Notification.Builder(this, "bridge")
-        .setSmallIcon(getApplicationInfo().icon)
+        .setSmallIcon(getResources().getIdentifier("status", "drawable", getPackageName()))
         .setContentTitle(title)
         .setContentText(line)
         .setContentIntent(open)

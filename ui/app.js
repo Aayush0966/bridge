@@ -318,7 +318,7 @@ function workspace(s) {
     return (
       result +
       '<div class="grid">' +
-      tile('choose', 'files', 'Send files', 'Choose from this device') +
+      tile('choose', 'files', 'Send files', s.phone ? 'Choose from this device' : 'Choose or drop files here') +
       tile('compose', 'text', 'Text or link', 'Paste, type or share a URL') +
       ring +
       '</div>'
@@ -422,6 +422,12 @@ function render(s) {
   const offer = s.drops?.in?.id || '';
   if (offer && offer !== lastOffer) $('#work').scrollIntoView({ block: 'nearest' });
   lastOffer = offer;
+}
+function openDrop() {
+  if (!state.phone || !state.paired) return;
+  closeSheet();
+  select('drop');
+  document.querySelector('[data-go=choose]')?.click();
 }
 function openSheet(mode, title, content) {
   modal = mode;

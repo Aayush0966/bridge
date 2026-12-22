@@ -29,6 +29,14 @@ with socket.socket(socket.AF_UNIX) as sock:
         sock.sendall(b'{"op":"abort"}\n')
         print("PASS desktop pairing QR")
     print("PASS desktop IPC")
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.settimeout(6)
+    sock.connect(os.environ['XDG_RUNTIME_DIR']+'/bridge.sock')
+    sock.sendall(b'{"op":"indicator"}\n')
+    summary=json.loads(sock.makefile().readline())
+    assert set(summary) == {"battery", "online", "input", "drops"}
+    assert set(summary["drops"]) == {"received", "sent", "accepted"}
+    print("PASS minimal indicator feed")
 PY
 if [[ ${BRIDGE_TEST_WINDOW:-0} == 1 ]]; then
   timeout 45 /usr/bin/python3 tests/native/window.py

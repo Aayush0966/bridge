@@ -29,6 +29,7 @@ public final class Desktop implements Peer.Host {
   private volatile JSONObject playback = json();
   private final AtomicBoolean dirty = new AtomicBoolean(true);
   private final Set<SocketChannel> windows = ConcurrentHashMap.newKeySet();
+  private final Set<SocketChannel> indicators = ConcurrentHashMap.newKeySet();
   private final ExecutorService workers = Executors.newCachedThreadPool();
   private final ScheduledExecutorService timers = Executors.newScheduledThreadPool(4);
   private final Semaphore slots = new Semaphore(6);
@@ -230,7 +231,7 @@ public final class Desktop implements Peer.Host {
   }
 
   void video(String frame) {
-    broadcast(json("frame", frame));
+    broadcast(windows, json("frame", frame));
   }
 
   private void media() {
@@ -314,17 +315,17 @@ public final class Desktop implements Peer.Host {
   }
 
   // UI clients are same-user Unix sockets. The service never exposes a browser HTTP API.
-  private void broadcast(JSONObject data) {
-    if (windows.isEmpty()) return;
+  private void broadcast(Set<SocketChannel> subscribers, JSONObject data) {
+    if (subscribers.isEmpty()) return;
     byte[] bytes = (data.toString() + "\n").getBytes(UTF_8);
-    for (SocketChannel c : windows) {
+    for (SocketChannel c : subscribers) {
       try {
         synchronized (c) {
           ByteBuffer b = ByteBuffer.wrap(bytes);
           while (b.hasRemaining()) c.write(b);
         }
       } catch (IOException e) {
-        windows.remove(c);
+        subscribers.remove(c);
         try {
           c.close();
         } catch (IOException ignored) {
@@ -339,6 +340,11 @@ public final class Desktop implements Peer.Host {
       String line;
       while ((line = reader.readLine()) != null) {
         JSONObject msg = new JSONObject(line);
+        if (msg.optString("op").equals("indicator")) {
+          indicators.add(c);
+          changed();
+          continue;
+        }
         if (msg.optString("op").equals("watch")) {
           windows.add(c);
           changed();
@@ -356,6 +362,7 @@ public final class Desktop implements Peer.Host {
       }
     } catch (Exception ignored) {
     } finally {
+      indicators.remove(c);
       if (windows.remove(c) && windows.isEmpty()) {
         try {
           peer.action(json("op", "arm", "value", false));
@@ -367,13 +374,25 @@ public final class Desktop implements Peer.Host {
 
   void start() throws Exception {
     try (var channel = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+      Files.deleteIfExists(ipc);
+      channel.bind(UnixDomainSocketAddress.of(ipc));
       timers.scheduleWithFixedDelay(this::network, 0, 4, TimeUnit.SECONDS);
       timers.scheduleWithFixedDelay(this::media, 1, 2, TimeUnit.SECONDS);
       timers.scheduleWithFixedDelay(
           () -> {
-            if (!windows.isEmpty() && dirty.getAndSet(false)) {
+            if ((!windows.isEmpty() || !indicators.isEmpty()) && dirty.getAndSet(false)) {
               try {
-                broadcast(snapshot());
+                if (!windows.isEmpty()) broadcast(windows, snapshot());
+                if (!indicators.isEmpty()) {
+                  JSONObject v = peer.view();
+                  JSONObject brief = new JSONObject(v, "online", "battery", "input");
+                  JSONObject drops = v.getJSONObject("drops");
+                  JSONObject stats = new JSONObject(drops, "received", "sent", "accepted");
+                  for (String key : List.of("in", "out"))
+                    if (drops.has(key))
+                      stats.put(key, json("size", drops.getJSONObject(key).getLong("size")));
+                  broadcast(indicators, brief.put("drops", stats));
+                }
               } catch (Exception e) {
                 peer.notice("Could not display state");
               }
@@ -383,8 +402,6 @@ public final class Desktop implements Peer.Host {
           100,
           TimeUnit.MILLISECONDS);
       timers.scheduleWithFixedDelay(devices::check, 1, 1, TimeUnit.SECONDS);
-      Files.deleteIfExists(ipc);
-      channel.bind(UnixDomainSocketAddress.of(ipc));
       for (; ; ) {
         SocketChannel c = channel.accept();
         workers.execute(() -> ui(c));
@@ -393,6 +410,11 @@ public final class Desktop implements Peer.Host {
   }
 
   public static void main(String[] args) throws Exception {
-    new Desktop(Path.of(args[0])).start();
+    try {
+      new Desktop(Path.of(args[0])).start();
+    } catch (Exception failure) {
+      failure.printStackTrace();
+      System.exit(1);
+    }
   }
 }
