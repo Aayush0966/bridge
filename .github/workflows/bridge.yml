@@ -48,12 +48,25 @@ jobs:
           image="system-images;android-35;google_apis;x86_64"
           sudo chown "$(id -u)" /dev/kvm
           sdkmanager "$image" "emulator" >out/sdk.log
-          echo no | avdmanager create avd -n bridge_ci -k "$image" --force
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n bridge_ci -k "$image" -d pixel --force --path "$ANDROID_AVD_HOME/bridge_ci.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/bridge_ci.avd/config.ini"
+          if [[ ! -f "$ANDROID_AVD_HOME/bridge_ci.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/bridge_ci.avd" >"$ANDROID_AVD_HOME/bridge_ci.ini"
+          fi
+          emulator -list-avds | grep -Fx bridge_ci
           emulator -avd bridge_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
             -camera-back none -camera-front none -accel on -cores 2 -memory 2048 >out/emulator.log 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
-          timeout 110 adb wait-for-device || { tail -40 out/emulator.log; exit 1; }
+          adb start-server
+          for i in {1..120}; do
+            kill -0 "$pid" || { tail -40 out/emulator.log; exit 1; }
+            [[ "$(adb get-state 2>/dev/null)" == device ]] && break
+            sleep 1
+          done
           for i in {1..100}; do
             [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
             sleep 2
