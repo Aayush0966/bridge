@@ -2,7 +2,7 @@
 import runpy
 import sys
 
-app = runpy.run_path('out/bridge')
+app = runpy.run_path('out/bridge', run_name='BridgeClient')
 GLib = app['GLib']
 
 
