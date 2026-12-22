@@ -21,7 +21,11 @@ jobs:
           node-version: '22'
       - run: bash scripts/test.sh
       - run: bash scripts/smoke-linux.sh
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install missing Android SDK packages
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
       - run: bash scripts/android.sh
       - run: bash scripts/package.sh
       - uses: actions/upload-artifact@v4
@@ -30,3 +34,10 @@ jobs:
           path: |
             out/Bridge.apk
             out/Bridge-Hyprland.tar.gz
+
+      - name: Run real GTK window in a virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi xvfb xauth dbus-x11
+          cp linux/bridge out/bridge
+          dbus-run-session -- xvfb-run -a env BRIDGE_TEST_WINDOW=1 bash scripts/smoke-linux.sh
