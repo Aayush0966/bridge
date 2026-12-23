@@ -16,9 +16,9 @@ jar cf "$dir/code.jar" -C "$dir/classes" .
 "$tools/apksigner" verify "$dir/test.apk"
 if [[ ${1:-} == --compile-only ]]; then exit 0; fi
 [[ ${CI:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
-adb install -g out/Bridge.apk
-adb install -t "$dir/test.apk"
+adb install --no-incremental -g out/Bridge.apk
+adb install --no-incremental -t "$dir/test.apk"
 if ! BRIDGE_EMULATOR=1 bash scripts/smoke-linux.sh; then
-  adb logcat -d -s AndroidRuntime:E System.err:W chromium:E | tail -80
+  timeout 8 adb logcat -d -s AndroidRuntime:E System.err:W chromium:E | tail -80
   exit 1
 fi
