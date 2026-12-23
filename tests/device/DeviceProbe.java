@@ -83,6 +83,17 @@ public final class DeviceProbe extends Instrumentation {
       await(
           () -> "true".equals(js("!!document.querySelector('[data-go=choose]')")),
           "Android connected state");
+      String navigation =
+          js(
+              "(() => {const go = key => document.querySelector('nav [data-go=' + key +"
+                  + " ']').click();go('remote');if (!document.querySelector('[data-go=pad]') ||"
+                  + " !document.querySelector('#playback small')) return false;go('settings');const"
+                  + " region = document.querySelector('#scroll');region.scrollTop ="
+                  + " region.scrollHeight;const ok = document.querySelector('[data-cap=sharing]')"
+                  + " && document.querySelector('nav').getBoundingClientRect().bottom <="
+                  + " innerHeight + 1;return ok && back() && region.scrollTop === 0 &&"
+                  + " !!document.querySelector('[data-go=choose]');})()");
+      if (!"true".equals(navigation)) throw new AssertionError("Phone controls and settings");
       hub.peer.stage(
           "smoke.txt", () -> new ByteArrayInputStream("Android to Linux".getBytes(UTF_8)));
       await(() -> hub.peer.view().optString("note").equals("Sent smoke.txt"), "send Android file");

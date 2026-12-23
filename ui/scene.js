@@ -177,7 +177,7 @@ new ResizeObserver(() => {
   wake();
 }).observe(scene);
 scene.addEventListener('pointermove', (e) => {
-  if (reduced.matches) return;
+  if (reduced.matches || e.pointerType === 'touch') return;
   const rect = scene.getBoundingClientRect();
   tx = ((e.clientX - rect.left) / width) * 2 - 1;
   ty = ((e.clientY - rect.top) / height) * 2 - 1;

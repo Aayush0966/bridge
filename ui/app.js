@@ -2,6 +2,9 @@
 const $ = (selector) => document.querySelector(selector);
 const paths = {
   gear: 'M4 7h8m4 0h4M4 17h4m4 0h8M16 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M12 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+  folder: 'M3 19V5h7l2 3h9v11zM12 10v6m-3-3 3 3 3-3',
+  controls: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M3 14h18m-9 0v6',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
   scan: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m3-3h10',
   arrow: 'M4 12h16m-7-7 7 7-7 7',
   close: 'M6 6l12 12M6 18 18 6',
@@ -30,9 +33,20 @@ const esc = (s) =>
     (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const fmt = (n) =>
-  n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.ceil(n / 1024) + ' KB' : n + ' B';
+  n >= 1048576
+    ? (n / 1048576).toFixed(1) + ' MB'
+    : n >= 1024
+      ? Math.ceil(n / 1024) + ' KB'
+      : n + ' B';
 const button = (go, label, css = '', key = '') =>
-  '<button data-go="' + go + '" class="' + css + '">' + (key ? glyph(key) : '') + label + '</button>';
+  '<button data-go="' +
+  go +
+  '" class="' +
+  css +
+  '">' +
+  (key ? glyph(key) : '') +
+  label +
+  '</button>';
 const circle = (go, label, key, css = '') =>
   '<button class="round ' +
   css +
@@ -68,9 +82,10 @@ let state = {},
   oldStory = '',
   oldWork = '',
   oldPair = '',
-  oldNav = '',
+  oldActivity = '',
+  oldPlayer = '',
   lastOffer = '';
-$('#settings').innerHTML = glyph('gear');
+$('#settings').innerHTML = glyph('gear') + '<span>Settings</span>';
 function toast(message) {
   $('#toast').textContent = message;
   $('#toast').classList.add('show');
@@ -122,26 +137,22 @@ function story(s) {
       button('abort', 'Cancel'),
     );
   if (s.paired) {
-    const status = s.online
-      ? s.vpn
-        ? 'Private network'
-        : 'Local connection'
-      : s.connecting
-        ? 'Reconnecting'
-        : 'Waiting for Wi-Fi';
-    return heading(
-      status,
-      esc(s.peer),
-      s.online
-        ? (s.phone
-            ? s.vpn
-              ? 'Via private network'
-              : 'Connected over Wi-Fi'
-            : s.battery >= 0
-              ? 'Phone battery · ' + s.battery + '%'
-              : 'Connected over Wi-Fi') + ' · Encrypted'
-        : 'Keep Bridge running on both devices.' + (s.problem ? ' ' + esc(s.problem) : ''),
-      !s.online && s.phone ? button('retrySheet', 'Reconnect', 'small') : '',
+    const route = s.vpn ? 'Private network' : 'Wi-Fi';
+    return (
+      '<h1>' +
+      esc(s.peer) +
+      '</h1>' +
+      (s.online
+        ? '<p>' +
+          glyph('lock') +
+          'Encrypted · ' +
+          route +
+          (!s.phone && s.battery >= 0 ? ' · ' + s.battery + '% battery' : '') +
+          '</p>'
+        : '<p>' +
+          (s.connecting ? 'Reconnecting…' : esc(s.problem || 'Open Bridge on both devices.')) +
+          '</p>' +
+          (s.phone ? actions(button('retrySheet', 'Reconnect', 'small')) : ''))
     );
   }
   if (s.connecting)
@@ -183,7 +194,8 @@ function slot(title, desc, buttons, extra = '') {
 }
 function transfers(s) {
   let html = '';
-  if (s.preparing) html += slot('Preparing files', 'Making a private copy for reliable delivery', '');
+  if (s.preparing)
+    html += slot('Preparing files', 'Making a private copy for reliable delivery', '');
   if (s.attachments)
     html += slot(
       s.attachments + ' selected',
@@ -233,60 +245,96 @@ function transfers(s) {
         button('cancel', 'Cancel', 'small');
     html += slot(
       item.name,
-      status +
-        ' · ' +
-        fmt(n) +
-        ' / ' +
-        fmt(item.size) +
-        (!inbound && d.count > 1 ? ' · ' + (d.count - 1) + ' queued' : ''),
+      status + (!inbound && d.count > 1 ? ' · ' + (d.count - 1) + ' queued' : ''),
       control,
-      '<progress max="' + Math.max(1, item.size) + '" value="' + n + '"></progress>',
+      '<small id="bytes-' +
+        dir +
+        '"></small><progress id="progress-' +
+        dir +
+        '" aria-label="' +
+        status +
+        '" max="' +
+        Math.max(1, item.size) +
+        '"></progress>',
     );
   }
-  if (!s.phone && s.file && tab === 'drop') {
+  if (!s.phone && s.file) {
     html += slot(
       s.file.split('/').pop(),
-      'Saved to your Bridge folder',
+      'Received on this laptop',
       (/\.(png|jpe?g|webp)$/i.test(s.file) ? button('image', 'Copy image', 'small primary') : '') +
-        button('folder', 'Show folder', 'small'),
+        button('folder', 'Show in folder', 'small'),
     );
   }
   if (s.streaming)
-    html += slot(
-      'Live · ' + (s.mode || 'From Android'),
-      'Stop at any time',
-      button('stop', 'Stop', 'danger small'),
-    );
+    html =
+      slot(
+        'Live · ' +
+          ({ mic: 'Microphone', screen: 'Screen', camera: 'Camera' }[s.mode] || 'From Android'),
+        s.phone ? 'Sharing with ' + s.peer : 'Receiving from ' + s.peer,
+        button('stop', 'Stop', 'danger small'),
+      ) + html;
   return html;
 }
 function player(s) {
-  const m = s.media || {};
-  const length = Number(m.duration) / 1e6 || 0;
+  if (!s.paired || (s.phone && tab !== 'remote')) return '';
+  const media = s.media || {};
+  if (!s.online || !(s.phone ? s.remote?.music : s.music) || !media.title) {
+    if (!s.phone) return '';
+    const hint = !s.online
+      ? 'Connect to your laptop to control playback.'
+      : !s.remote?.music
+        ? 'Turn on Playback in laptop Settings → Permissions.'
+        : 'Start a song or video on your laptop.';
+    return (
+      '<div class="hint">' +
+      glyph('music') +
+      '<div><strong>Playback</strong><small>' +
+      hint +
+      '</small></div></div>'
+    );
+  }
   return (
     '<div class="player"><div class="album">' +
     glyph('music') +
     '</div><div class="grow"><strong>' +
-    esc(m.title || 'Laptop playback') +
+    esc(media.title) +
     '</strong><small>' +
-    esc(m.artist || 'Enable music controls on Linux and start a player.') +
-    '</small><div class="tools">' +
+    esc(media.artist || 'Laptop playback') +
+    '</small></div>' +
+    '<div class="tools">' +
     circle('previous', 'Previous', 'prev') +
-    circle('play-pause', m.playing ? 'Pause' : 'Play', m.playing ? 'pause' : 'play', 'primary') +
+    circle(
+      'play-pause',
+      media.playing ? 'Pause' : 'Play',
+      media.playing ? 'pause' : 'play',
+      'primary',
+    ) +
     circle('next', 'Next', 'next') +
     '</div>' +
-    (length
-      ? '<input aria-label="Seek" id="seek" type="range" max="' +
-        length +
-        '" value="' +
-        (Number(m.pos) / 1e6 || 0) +
-        '">'
-      : '') +
     '<div class="line">' +
     glyph('volume') +
-    '<input aria-label="Volume" id="volume" type="range" value="' +
-    (Number(m.volume) * 100 || 0) +
-    '"></div></div></div>'
+    '<input aria-label="Volume" id="volume" type="range"></div>' +
+    (Number(media.duration) > 0 ? '<input aria-label="Seek" id="seek" type="range">' : '') +
+    '</div>'
   );
+}
+
+// Position updates must never replace an active slider, transfer action or settings form.
+function updatePlayer(s) {
+  const html = player(s);
+  if (html !== oldPlayer && !dragging) {
+    $('#playback').innerHTML = html;
+    oldPlayer = html;
+  }
+  if (dragging) return;
+  const m = s.media || {};
+  if ($('#seek')) {
+    $('#seek').max = Math.max(1, Math.round(Number(m.duration) / 1e6));
+    $('#seek').value = Math.round(Number(m.pos) / 1e6) || 0;
+  }
+  if ($('#volume')) $('#volume').value = Math.round(Number(m.volume) * 100) || 0;
+  for (const slider of document.querySelectorAll('.player input')) paintSlider(slider);
 }
 function workspace(s) {
   if (s.offline || s.qr || s.code || (s.connecting && !s.paired)) return '';
@@ -311,42 +359,36 @@ function workspace(s) {
         .join('') +
       '</div>'
     );
-  let result = transfers(s);
-  if (tab === 'music') return result + player(s);
-  const ring = tile('ring', 'bell', s.phone ? 'Ring laptop' : 'Ring phone', 'Play a sound nearby');
+  if (tab === 'settings') return preferences(s);
   if (tab === 'drop')
     return (
-      result +
+      '<div class="sectionTitle"><h2>Share</h2>' +
+      (!s.phone ? '<small>Or drop files anywhere in this window</small>' : '') +
+      '</div>' +
       '<div class="grid">' +
-      tile('choose', 'files', 'Send files', s.phone ? 'Choose from this device' : 'Choose or drop files here') +
-      tile('compose', 'text', 'Text or link', 'Paste, type or share a URL') +
-      ring +
+      tile('choose', 'files', 'Send files', 'Photos & more') +
+      tile('archive', 'folder', 'Send folder', 'Packed as a ZIP') +
+      tile('compose', 'text', 'Text or link', 'Type or paste') +
+      tile('ring', 'bell', s.phone ? 'Ring laptop' : 'Ring phone', 'Play a sound') +
       '</div>'
     );
-  if (!s.phone)
-    return (
-      result +
-      '<div class="grid">' +
-      tile(
-        'arm',
-        'track',
-        s.input ? 'Disable trackpad' : 'Allow trackpad',
-        s.input ? 'Control is active · Tap to stop' : 'Grant input for five minutes',
-      ) +
-      tile('settings', 'gear', 'Device access', 'Clipboard, media and alerts') +
-      tile('folder', 'files', 'Open downloads', 'View received files') +
-      '</div>'
-    );
+  const enabled = s.remote?.input;
   return (
-    result +
-    '<div class="grid">' +
-    tile('pad', 'track', 'Trackpad', 'Move, tap, scroll or type') +
-    tile('mic', 'mic', 'Microphone', 'Send audio to PipeWire') +
-    tile('camera', 'camera', 'Camera', 'Share your camera with Linux') +
-    tile('screen', 'remote', 'Mirror screen', 'Choose what to share') +
-    tile('alertsSetup', 'bell', 'Notification access', 'Configure Android access') +
-    tile('settings', 'gear', 'Sharing settings', 'Choose allowed apps') +
-    '</div>'
+    '<div class="sectionTitle"><h2>Controls</h2></div>' +
+    tile(
+      'pad',
+      'track',
+      'Trackpad & keyboard',
+      enabled ? 'Tap, scroll or type' : 'Allow in laptop Settings',
+    ) +
+    '<div class="sectionTitle"><h3>Share live</h3></div><div class="grid live">' +
+    tile('camera', 'camera', 'Camera', '') +
+    tile('screen', 'remote', 'Screen', '') +
+    tile('mic', 'mic', 'Mic', '') +
+    '</div>' +
+    (s.online && !s.remote?.stream
+      ? '<small class="guide">Turn on Live sharing in laptop Settings → Permissions.</small>'
+      : '')
   );
 }
 function render(s) {
@@ -370,8 +412,16 @@ function render(s) {
   }
   state = s;
   delivery(s.drops, s.phone);
-  document.body.className =
-    (s.online ? 'online ' : '') + (s.paired ? 'paired ' : '') + (s.code || s.qr ? 'pairing ' : '');
+  const classes =
+    (s.phone ? 'mobile ' : 'desktop ') +
+    'view-' +
+    tab +
+    ' ' +
+    (s.streaming ? 'streaming ' : '') +
+    (s.online ? 'online ' : '') +
+    (s.paired ? 'paired ' : '') +
+    (s.code || s.qr ? 'pairing ' : '');
+  if (document.body.className !== classes) document.body.className = classes;
   const label = s.offline
     ? 'Offline'
     : s.online
@@ -383,8 +433,10 @@ function render(s) {
           : s.paired
             ? 'Offline'
             : 'Not paired';
-  $('#status').textContent = label;
+  if ($('#status').textContent !== label) $('#status').textContent = label;
   const title = story(s);
+  $('#settings').classList.toggle('armed', Boolean(s.input));
+  $('#settings span').textContent = s.input ? 'Trackpad on · Settings' : 'Settings';
   if (title !== oldStory) {
     oldStory = title;
     $('#story').innerHTML = '<div class="enter">' + title + '</div>';
@@ -398,39 +450,78 @@ function render(s) {
     oldPair = pairing;
     $('#pair').innerHTML = pairing;
   }
-  if (s.qr && !s.code) $('#pair small').textContent = 'Expires in ' + s.seconds + 's · ' + s.address;
-  const nav = [
-    ['drop', 'send', 'Share'],
-    ['music', 'music', 'Music'],
-    ['remote', 'remote', 'Remote'],
-  ]
-    .map(([k, i, t]) => button(k, t, tab === k ? 'active' : '', i))
-    .join('');
-  if (nav !== oldNav) {
-    $('nav').innerHTML = nav;
-    oldNav = nav;
+  if (s.qr && !s.code)
+    $('#pair small').textContent = 'Expires in ' + s.seconds + 's · ' + s.address;
+  const nav = $('nav');
+  if (s.phone && s.paired) {
+    if (!nav.childElementCount)
+      nav.innerHTML = [
+        ['drop', 'send', 'Share'],
+        ['remote', 'controls', 'Controls'],
+        ['settings', 'gear', 'Settings'],
+      ]
+        .map(
+          ([key, icon, label]) =>
+            '<button data-go="' + key + '"><span>' + glyph(icon) + '</span>' + label + '</button>',
+        )
+        .join('');
+    for (const item of nav.children)
+      item.setAttribute('aria-current', item.dataset.go === tab ? 'page' : 'false');
+  } else if (nav.childElementCount) nav.replaceChildren();
+  const activity = s.paired ? transfers(s) : '';
+  if (activity !== oldActivity) {
+    $('#activity').innerHTML = activity;
+    oldActivity = activity;
+  }
+  // Keep transfer buttons mounted while the byte counter changes under a finger.
+  for (const dir of ['in', 'out']) {
+    const bar = $('#progress-' + dir);
+    if (!bar) continue;
+    const bytes = dir === 'in' ? s.drops.received : s.drops.sent;
+    bar.value = bytes;
+    $('#bytes-' + dir).textContent = fmt(bytes) + ' / ' + fmt(s.drops[dir].size);
   }
   const content = workspace(s);
-  if (content !== oldWork && !dragging) {
+  if (content !== oldWork) {
     $('#work').innerHTML = content;
     oldWork = content;
+  }
+  updatePlayer(s);
+  if (modal === 'settings') {
+    for (const input of document.querySelectorAll('#sheet [data-cap]')) {
+      input.checked = !!s[input.dataset.cap];
+      if (input.dataset.cap === 'input') input.disabled = !s.online;
+    }
+  }
+  if (modal === 'pad' && !s.remote?.input) {
+    closeSheet();
+    toast('Trackpad access ended');
   }
   if (s.note && s.noticeId !== noticeId) {
     toast(s.note);
     noticeId = s.noticeId;
   }
   const offer = s.drops?.in?.id || '';
-  if (offer && offer !== lastOffer) $('#work').scrollIntoView({ block: 'nearest' });
+  if (offer && offer !== lastOffer && !modal && tab !== 'settings')
+    $('#activity').scrollIntoView({ block: 'nearest' });
   lastOffer = offer;
 }
 function openDrop() {
   if (!state.phone || !state.paired) return;
   closeSheet();
   select('drop');
-  document.querySelector('[data-go=choose]')?.click();
+  openSheet(
+    'quick',
+    'Send to ' + esc(state.peer),
+    actions(
+      button('choose', 'Send files', 'primary', 'files') +
+        button('archive', 'Folder as ZIP', '', 'folder'),
+    ),
+  );
 }
 function openSheet(mode, title, content) {
   modal = mode;
+  $('main').inert = true;
   $('#sheet').innerHTML =
     '<div class="row"><h2 id="title">' +
     title +
@@ -439,10 +530,12 @@ function openSheet(mode, title, content) {
     '</div>' +
     content;
   $('#backdrop').hidden = false;
-  $('#sheet button').focus();
+  $('#sheet').scrollTop = 0;
+  $('#sheet button').focus({ preventScroll: true });
 }
 function closeSheet() {
   modal = '';
+  $('main').inert = false;
   $('#backdrop').hidden = true;
   $('#sheet').replaceChildren();
 }
@@ -458,95 +551,187 @@ function back() {
   return false;
 }
 function select(k) {
+  const changed = tab !== k;
   tab = k;
-  moveScene(['drop', 'music', 'remote'].indexOf(k));
   render(state);
-  $('#work').scrollIntoView({ block: 'nearest' });
+  if (changed && !reduced.matches)
+    $('#work').animate(
+      [
+        { opacity: 0.5, transform: 'translateY(6px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 170, easing: 'ease-out' },
+    );
+  $('#scroll').scrollTop = 0;
 }
-function settings() {
-  const s = state;
-  let options = '<p>' + esc(s.name || 'Bridge') + ' · ' + esc(s.address || 'Local Wi-Fi') + '</p>';
+function preferences(s) {
+  const device =
+    '<div class="device">' +
+    glyph(s.phone ? 'controls' : 'remote') +
+    '<div><strong>' +
+    esc(s.name || 'Bridge') +
+    '</strong><small>' +
+    esc((s.phone ? 'Laptop address · ' : 'Address · ') + (s.address || 'Unavailable')) +
+    '</small></div></div>';
+  const title = s.phone && s.paired ? '<h2>Settings</h2>' : '';
+  let options = title + device;
   if (s.paired) {
-    const caps = [['sharing', 'Text and links', 'Allow explicit sharing in both directions.']];
+    const caps = [
+      [
+        'sharing',
+        'Text & links',
+        'Send text or URLs by hand. Bridge never reads your clipboard automatically.',
+      ],
+    ];
     if (!s.phone)
       caps.push(
-        ['music', 'Media controls', 'Allow control of your active Linux player.'],
-        ['stream', 'Live audio and video', 'Allow the phone to stream to this laptop.'],
+        [
+          'music',
+          'Playback',
+          'Let your phone see the track, play, pause, skip, seek and change volume.',
+        ],
+        [
+          'stream',
+          'Live sharing',
+          'Receive camera, microphone or screen streams you start on your phone.',
+        ],
+        [
+          'input',
+          'Trackpad & keyboard',
+          'Move, click and type from your phone for 5 minutes or until this window closes.',
+        ],
       );
-    caps.push(['alerts', 'App alerts', 'Only selected app names. No message content.']);
-    options += caps
-      .map(
-        ([k, n, d]) =>
-          '<label class="row"><div>' +
-          n +
-          '<small>' +
-          d +
-          '</small></div><input type="checkbox" data-cap="' +
-          k +
-          '" ' +
-          (s[k] ? 'checked' : '') +
-          '></label>',
-      )
-      .join('');
+    caps.push([
+      'alerts',
+      'App alerts',
+      s.phone
+        ? 'Send the names of selected apps when they notify you. Message content stays on your phone.'
+        : 'Show app names from phone notifications. Messages stay on your phone.',
+    ]);
+    options +=
+      '<h3>Permissions</h3><div class="permissions">' +
+      caps
+        .map(
+          ([key, name, detail]) =>
+            '<label class="row"><span>' +
+            name +
+            '<small>' +
+            detail +
+            '</small></span>' +
+            '<input type="checkbox" role="switch" data-cap="' +
+            key +
+            '"' +
+            (s[key] ? ' checked' : '') +
+            (key === 'input' && !s.online ? ' disabled' : '') +
+            '></label>',
+        )
+        .join('') +
+      '</div>';
+    if (s.phone && s.alerts) {
+      const count = s.apps?.split(/[,\s]+/).filter(Boolean).length || 0;
+      options +=
+        '<div class="alertSetup">' +
+        button(
+          'alertsSetup',
+          s.listener ? 'Notification access granted' : 'Grant notification access',
+          'small',
+        ) +
+        button('chooseApps', 'Choose apps · ' + count, 'small') +
+        '</div>';
+    }
+    options +=
+      '<small class="guide">Turn on Text & links or App alerts on both devices to use them.</small>';
     if (s.phone)
       options +=
-        '<input type="text" id="apps" placeholder="com.example.app, com.example.mail" aria-label="App packages to allow" value="' +
-        esc(s.apps) +
-        '">' +
-        actions(
-          button('alertsSetup', 'Android access', 'small') +
-            button('saveApps', 'Save list', 'small primary'),
-        );
-    options += actions(button('forgetSheet', 'Forget device', 'danger small'));
-  }
-  if (s.phone) options += actions(button('disconnect', 'Turn off Bridge', 'small'));
-  if (!s.paired)
+        '<h3>On your laptop</h3><div class="permissions">' +
+        [
+          ['music', 'Playback'],
+          ['input', 'Trackpad & keyboard'],
+          ['stream', 'Live sharing'],
+        ]
+          .map(
+            ([key, label]) =>
+              '<div class="row">' +
+              label +
+              '<small>' +
+              (!s.online ? 'Offline' : s.remote?.[key] ? 'Allowed' : 'Off') +
+              '</small></div>',
+          )
+          .join('') +
+        '</div><small class="guide">Change these in Bridge → Settings on your laptop.</small>';
+  } else
     options +=
-      '<p>Use a trusted Wi-Fi network or phone hotspot. Open Bridge on the laptop to show the pairing QR code.</p>';
-  openSheet('settings', 'Settings', options);
+      '<p>Connect both devices to the same Wi-Fi network. Open Bridge on the laptop to pair.</p>';
+  return (
+    options +
+    actions(
+      (s.phone ? button('disconnect', 'Turn off Bridge', 'small') : '') +
+        (s.paired ? button('forgetSheet', 'Forget device', 'danger small') : ''),
+    )
+  );
+}
+function settings() {
+  if (state.phone && state.paired) return select('settings');
+  openSheet('settings', 'Settings', preferences(state));
 }
 function pad() {
   openSheet(
     'pad',
     'Trackpad',
-    '<p>Allow the trackpad on your laptop first. Tap to click, drag to move, or scroll with two fingers.</p><div id="track">Touch here</div><input type="text" maxlength="256" id="type" placeholder="Type on your laptop">' +
+    '<p>Tap to click, drag to move, or scroll with two fingers.</p><div id="track">Touch here</div><input type="text" maxlength="256" id="type" aria-label="Type on your laptop" placeholder="Type on your laptop">' +
       actions(button('type', 'Send text', 'primary')),
   );
   const area = $('#track'),
     touches = new Map();
   let moved = false,
+    scrolling = false,
     dx = 0,
     dy = 0,
     last = 0;
   area.onpointerdown = (e) => {
     area.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, e);
-    moved = touches.size > 1;
+    moved = scrolling = touches.size > 1;
     dx = dy = 0;
   };
+  function flush() {
+    if (!moved || (!dx && !dy)) return;
+    // Two fingers each report the same motion. Average their displacement for scrolling.
+    const scale = scrolling ? 0.5 : 2;
+    const x = Math.round(dx * scale),
+      y = Math.round(dy * scale);
+    if (!x && !y) return;
+    post('input', { key: scrolling ? 'scroll' : 'move', x, y });
+    dx -= x / scale;
+    dy -= y / scale;
+  }
   area.onpointermove = (e) => {
     const prev = touches.get(e.pointerId);
-    if (!prev) return;
+    if (!prev || (scrolling && touches.size < 2)) return;
     dx += e.clientX - prev.clientX;
     dy += e.clientY - prev.clientY;
     touches.set(e.pointerId, e);
-    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-    if (moved && e.timeStamp - last >= 32) {
-      post('input', {
-        key: touches.size > 1 ? 'scroll' : 'move',
-        x: Math.round(dx * 2),
-        y: Math.round(dy * 2),
-      });
-      dx = dy = 0;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    if (moved && e.timeStamp - last >= 24) {
+      flush();
       last = e.timeStamp;
     }
   };
   area.onpointerup = (e) => {
-    touches.delete(e.pointerId);
+    if (!touches.delete(e.pointerId)) return;
     if (!moved) post('input', { key: 'click' });
+    else flush();
+    dx = dy = 0;
   };
-  area.onpointercancel = (e) => touches.delete(e.pointerId);
+  area.onpointercancel = () => touches.clear();
 }
+function paintSlider(input) {
+  const percent = (Number(input.value) / Number(input.max || 100)) * 100;
+  input.style.setProperty('--fill', percent + '%');
+}
+document.addEventListener('input', (e) => {
+  if (e.target.type === 'range') paintSlider(e.target);
+});
 let dragging = false;
 document.addEventListener('pointerdown', (e) => {
   if (e.target.type === 'range') dragging = true;
@@ -556,8 +741,11 @@ for (const type of ['pointerup', 'pointercancel'])
     dragging = false;
   });
 document.addEventListener('change', (e) => {
-  if (e.target.dataset.cap) post('grant', { cap: e.target.dataset.cap, value: e.target.checked });
-  if (e.target.type === 'range') post('control', { key: e.target.id, value: Math.round(e.target.value) });
+  const cap = e.target.dataset.cap;
+  if (cap === 'input') post('arm', { value: e.target.checked });
+  else if (cap) post('grant', { cap, value: e.target.checked });
+  if (e.target.type === 'range')
+    post('control', { key: e.target.id, value: Math.round(e.target.value) });
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') back();
@@ -572,7 +760,7 @@ document.addEventListener('click', (e) => {
     render(state);
     return;
   }
-  if (['drop', 'music', 'remote'].includes(op)) return select(op);
+  if (['drop', 'remote'].includes(op)) return select(op);
   if (
     !state.online &&
     [
@@ -582,7 +770,6 @@ document.addEventListener('click', (e) => {
       'mic',
       'camera',
       'screen',
-      'arm',
       'previous',
       'next',
       'play-pause',
@@ -603,17 +790,6 @@ document.addEventListener('click', (e) => {
         '<p>Remove this pairing and discard pending transfers. Also forget this device on the other screen before pairing again.</p>' +
           actions(button('forget', 'Forget device', 'danger')),
       );
-    case 'arm':
-      if (state.input) return post('arm', { value: false });
-      return openSheet(
-        op,
-        'Allow remote input?',
-        '<p>Your paired phone can move the cursor, click and type for five minutes. Close this window or tap Disable trackpad to stop.</p>' +
-          actions(button('approveInput', 'Allow for 5 minutes', 'primary')),
-      );
-    case 'approveInput':
-      post('arm', { value: true });
-      return closeSheet();
     case 'forget':
       post(op);
       return closeSheet();
@@ -634,27 +810,17 @@ document.addEventListener('click', (e) => {
       $('#type').value = '';
       return;
     case 'choose':
-      return openSheet(
-        op,
-        'Send to ' + esc(state.peer),
-        '<p>Choose one or more files, or package a folder as a ZIP. Hidden files are skipped.</p>' +
-          actions(
-            button('pick', 'Choose files', 'primary', 'files') + button('archive', 'Folder as ZIP'),
-          ),
-      );
     case 'archive':
-    case 'pick':
       closeSheet();
-      post(op === 'pick' ? 'choose' : 'archive');
-      return;
+      return post(op);
     case 'compose':
       if (!state.sharing) {
         settings();
-        toast('Enable text and links, then try again');
+        toast('Turn on Text & links under Permissions');
         return;
       }
       if (state.remote && !state.remote.sharing)
-        return toast('Enable text and links on the other device');
+        return toast('Turn on Text & links in Settings on the other device');
       return openSheet(
         op,
         'Text or link',
@@ -662,10 +828,13 @@ document.addEventListener('click', (e) => {
           actions(button('share', 'Send', 'primary', 'send')),
       );
     case 'share':
+      if (!$('textarea').value.trim()) return toast('Enter text or a link first');
       post(op, { text: $('textarea').value });
       return closeSheet();
     case 'forward':
-      if (!state.sharing || !state.online) return settings();
+      if (!state.online) return toast('Connect both devices first');
+      if (!state.sharing) return settings();
+      if (!state.remote?.sharing) return toast('Turn on Text & links on your laptop');
       post('share', { text: state.shared });
       return;
     case 'copy':
@@ -684,16 +853,13 @@ document.addEventListener('click', (e) => {
     case 'cancel':
       return post(op, { id: state.drops.out.id });
     case 'pad':
-      if (!state.remote?.input) return toast('Allow the trackpad on the laptop first');
+      if (!state.remote?.input) return toast('Laptop Settings → Permissions → Trackpad & keyboard');
       return pad();
     case 'mic':
     case 'camera':
     case 'screen':
-      if (!state.remote?.stream) return toast('Enable live audio and video in laptop settings');
+      if (!state.remote?.stream) return toast('Laptop Settings → Permissions → Live sharing');
       break;
-    case 'saveApps':
-      post('allowApps', { apps: $('#apps').value });
-      return closeSheet();
     case 'ring':
       toast('Ring requested');
       break;

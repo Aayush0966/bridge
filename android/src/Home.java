@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.media.projection.MediaProjectionManager;
@@ -59,19 +60,29 @@ public final class Home extends Activity {
   @Override
   protected void onCreate(Bundle saved) {
     super.onCreate(saved);
+    Window window = getWindow();
+    window.setDecorFitsSystemWindows(false);
+    int surface = Color.rgb(9, 17, 29);
     web = new WebView(this);
-    web.setBackgroundColor(Color.rgb(6, 12, 22));
+    web.setBackgroundColor(surface);
+    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    web.setVerticalScrollBarEnabled(false);
+    web.setHorizontalScrollBarEnabled(false);
     setContentView(web);
-    web.setOnApplyWindowInsetsListener(
+    // Only the native container applies the cutout, keyboard and navigation insets.
+    View content = findViewById(android.R.id.content);
+    content.setBackgroundColor(surface);
+    content.setOnApplyWindowInsetsListener(
         (v, i) -> {
           android.graphics.Insets insets =
               i.getInsets(
                   WindowInsets.Type.systemBars()
                       | WindowInsets.Type.displayCutout()
                       | WindowInsets.Type.ime());
-          ((View) v.getParent()).setPadding(insets.left, insets.top, insets.right, insets.bottom);
-          return i;
+          v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+          return WindowInsets.CONSUMED;
         });
+    content.requestApplyInsets();
     WebSettings prefs = web.getSettings();
     prefs.setJavaScriptEnabled(true);
     prefs.setAllowFileAccess(false);
@@ -107,6 +118,10 @@ public final class Home extends Activity {
         },
         "Bridge");
     web.loadUrl(ROOT + "index.html");
+    if (Build.VERSION.SDK_INT >= 33)
+      getOnBackInvokedDispatcher()
+          .registerOnBackInvokedCallback(
+              android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
     start();
     onNewIntent(getIntent());
     if (Build.VERSION.SDK_INT >= 33
@@ -242,6 +257,61 @@ public final class Home extends Activity {
     if (code == 4 && i.getData() != null) Folder.send(hub, i.getData());
   }
 
+  // Keep the installed app list local to Android. Only the selected package IDs are saved.
+  private void chooseApps(Hub hub) {
+    String previous = getSharedPreferences("device", 0).getString("apps", "");
+    new Thread(
+            () -> {
+              PackageManager pm = getPackageManager();
+              Intent launcher =
+                  new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+              Map<String, String> names = new HashMap<>();
+              for (ResolveInfo app : pm.queryIntentActivities(launcher, 0)) {
+                String id = app.activityInfo.packageName;
+                if (!id.equals(getPackageName()))
+                  names.put(id, app.loadLabel(pm).toString().replaceAll("[\\r\\n]+", " "));
+              }
+              Set<String> selected = new HashSet<>(Arrays.asList(previous.split("[,\\s]+")));
+              selected.remove("");
+              for (String id : selected) names.putIfAbsent(id, id);
+              List<String> ids = new ArrayList<>(names.keySet());
+              ids.sort(Comparator.comparing(names::get, String.CASE_INSENSITIVE_ORDER));
+              String[] labels = new String[ids.size()];
+              boolean[] checked = new boolean[ids.size()];
+              for (int i = 0; i < ids.size(); i++) {
+                String id = ids.get(i);
+                String name = names.get(id);
+                labels[i] = name.equals(id) ? id : name + "\n" + id;
+                checked[i] = selected.contains(id);
+              }
+              main.post(
+                  () -> {
+                    if (!resumed || isFinishing() || hub != Hub.instance) return;
+                    new AlertDialog.Builder(this)
+                        .setTitle("Share alerts from")
+                        .setMultiChoiceItems(
+                            labels,
+                            checked,
+                            (dialog, i, value) -> {
+                              if (value) selected.add(ids.get(i));
+                              else selected.remove(ids.get(i));
+                            })
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton(
+                            "Save",
+                            (dialog, which) -> {
+                              if (hub == Hub.instance && hub.peer.allowed("alerts"))
+                                command(
+                                    Wire.json("op", "allowApps", "apps", String.join(",", selected))
+                                        .toString());
+                            })
+                        .show();
+                  });
+            },
+            "Bridge app picker")
+        .start();
+  }
+
   private void command(String raw) {
     if (!ready || !resumed) return;
     try {
@@ -291,6 +361,9 @@ public final class Home extends Activity {
           attachments.clear();
           shared = "";
           force = true;
+          break;
+        case "chooseApps":
+          if (h.peer.allowed("alerts")) chooseApps(h);
           break;
         case "alertsSetup":
           startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));

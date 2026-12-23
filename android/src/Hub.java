@@ -327,6 +327,10 @@ public final class Hub extends Service implements Peer.Host {
         .put("address", host)
         .put("connecting", connecting && !peer.online)
         .put("apps", settings.getString("apps", ""))
+        .put(
+            "listener",
+            getSystemService(NotificationManager.class)
+                .isNotificationListenerAccessGranted(new ComponentName(this, Alerts.class)))
         .put("streaming", capture != null)
         .put("mode", capture == null ? "" : capture.mode);
   }
