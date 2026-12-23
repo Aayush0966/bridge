@@ -73,7 +73,7 @@ public final class Desktop implements Peer.Host {
           : !n.getName().matches("(wl|en|eth|wlan).*")) continue;
       for (InetAddress addr : Collections.list(n.getInetAddresses()))
         if (addr instanceof Inet4Address
-            && (addr.isSiteLocalAddress() || ("tailscale0".equals(desired) && tailnet(addr))))
+            && (addr.isSiteLocalAddress() || tailnet(addr)))
           return addr.getHostAddress();
     }
     return "";
