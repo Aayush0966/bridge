@@ -1,0 +1,227 @@
+package bridge;
+
+import static bridge.Wire.*;
+
+import java.io.*;
+import java.net.*;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
+import javax.net.ssl.*;
+import org.json.JSONObject;
+
+public class SessionTest {
+  static class Sink implements Peer.Host {
+    Map<String, byte[]> saved = new ConcurrentHashMap<>();
+    volatile int inputs;
+
+    public void changed() {}
+
+    public void disconnected() {}
+
+    public void attention(String a, String b) {}
+
+    public void publish(File f, String n) throws Exception {
+      saved.put(n, Files.readAllBytes(f.toPath()));
+    }
+
+    public void event(JSONObject h, byte[] b) {
+      if (h.optString("t").equals("input")) inputs++;
+    }
+  }
+
+  static void check(boolean condition, String msg) {
+    if (!condition) throw new AssertionError(msg);
+    System.out.println("PASS " + msg);
+  }
+
+  static void await(BooleanSupplier test, String msg) throws Exception {
+    for (int i = 0; i < 500; i++) {
+      if (test.getAsBoolean()) {
+        check(true, msg);
+        return;
+      }
+      Thread.sleep(12);
+    }
+    throw new AssertionError("Timeout " + msg);
+  }
+
+  final ExecutorService pool = Executors.newCachedThreadPool();
+  final Sink desk = new Sink(), mobile = new Sink();
+  final Peer laptop, phone;
+  final String pin;
+  final KeyPair key;
+  final SSLServerSocket listener;
+
+  static JSONObject transfer(Peer p) {
+    return p.view().getJSONObject("drops");
+  }
+
+  SessionTest(Path home) throws Exception {
+    KeyStore store = KeyStore.getInstance("PKCS12");
+    char[] pass = "test-pass".toCharArray();
+    try (InputStream in = Files.newInputStream(home.resolve("test.p12"))) {
+      store.load(in, pass);
+    }
+    KeyManagerFactory km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+    km.init(store, pass);
+    SSLContext ctx = SSLContext.getInstance("TLS");
+    ctx.init(km.getKeyManagers(), null, null);
+    pin = digest(store.getCertificate("bridge").getEncoded());
+    listener =
+        (SSLServerSocket)
+            ctx.getServerSocketFactory().createServerSocket(0, 4, InetAddress.getLoopbackAddress());
+    laptop = new Peer(desk, home.resolve("linux").toFile(), false, "Linux");
+    phone = new Peer(mobile, home.resolve("android").toFile(), true, "Phone");
+    key = KeyPairGenerator.getInstance("EC").generateKeyPair();
+  }
+
+  Future<?> link(String fingerprint, String ticket, KeyPair phoneKey) {
+    pool.submit(
+        () -> {
+          try (SSLSocket socket = (SSLSocket) listener.accept()) {
+            laptop.serve(socket, pin);
+          } catch (Exception ignored) {
+          }
+        });
+    return pool.submit(
+        () -> {
+          phone.dial(
+              InetAddress.getLoopbackAddress(),
+              listener.getLocalPort(),
+              fingerprint,
+              ticket,
+              phoneKey);
+          return null;
+        });
+  }
+
+  void refuse(String fingerprint, String ticket, KeyPair phoneKey, String why) throws Exception {
+    try {
+      link(fingerprint, ticket, phoneKey).get(4, TimeUnit.SECONDS);
+    } catch (ExecutionException ok) {
+    }
+    check(!phone.online && !laptop.online, why);
+  }
+
+  void run() throws Exception {
+    for (String name :
+        new String[] {"../escape", "a/b", "\\bad", ".hidden", "a\u202e.png", "a\nb"}) {
+      try {
+        Drops.safeName(name);
+        throw new AssertionError(name);
+      } catch (IOException expected) {
+      }
+    }
+    check(true, "unsafe names rejected");
+    laptop.invite();
+    String ticket = laptop.ticket();
+    String qr = Desktop.pairingImage("192.168.2.42", pin, ticket);
+    var im =
+        javax.imageio.ImageIO.read(
+            new ByteArrayInputStream(Base64.getDecoder().decode(qr.split(",")[1])));
+    var rgb =
+        new com.google.zxing.RGBLuminanceSource(380, 380, im.getRGB(0, 0, 380, 380, null, 0, 380));
+    String qrText =
+        new com.google.zxing.qrcode.QRCodeReader()
+            .decode(
+                new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(rgb)))
+            .getText();
+    var invitation = new JSONObject(qrText);
+    check(
+        pin.equals(invitation.getString("pin"))
+            && ticket.equals(invitation.getString("ticket"))
+            && invitation.getString("host").equals("192.168.2.42"),
+        "desktop QR round trip");
+    refuse(token(), ticket, key, "incorrect certificate pin");
+    refuse(pin, token(), key, "incorrect QR invitation");
+    link(pin, ticket, key);
+    await(() -> !phone.view().optString("code").isEmpty(), "pairing challenge");
+    String code = phone.view().getString("code");
+    check(code.length() == 6 && laptop.view().getString("code").equals(code), "both codes match");
+    phone.action(json("op", "confirm", "code", code));
+    check(!laptop.online && !phone.online, "one approval cannot start a session");
+    laptop.action(json("op", "confirm", "code", code));
+    await(() -> phone.online && laptop.online, "authenticated TLS link");
+    phone.action(json("op", "grant", "cap", "sharing", "value", true));
+    phone.action(json("op", "share", "text", "private"));
+    await(() -> phone.view().optString("note").contains("Enable"), "receiver permission required");
+    laptop.action(json("op", "grant", "cap", "sharing", "value", true));
+    phone.action(json("op", "share", "text", "नेपाल ⌒"));
+    await(() -> laptop.view().optString("text").equals("नेपाल ⌒"), "unicode handoff");
+    phone.action(json("op", "input", "key", "click"));
+    phone.send(json("t", "battery", "value", 75));
+    await(() -> laptop.view().optInt("battery") == 75, "battery status");
+    check(desk.inputs == 0, "remote input disabled by default");
+    laptop.action(json("op", "arm", "value", true));
+    phone.action(json("op", "input", "key", "click"));
+    await(() -> desk.inputs == 1, "temporary input grant");
+    byte[] data = new byte[20 * 1024 * 1024 + 123];
+    new Random(41).nextBytes(data);
+    phone.stage("payload.apk", () -> new ByteArrayInputStream(data));
+    await(() -> transfer(laptop).has("in"), "incoming offer");
+    String id = transfer(laptop).getJSONObject("in").getString("id");
+    check(desk.saved.isEmpty(), "file waits for explicit acceptance");
+    laptop.action(json("op", "accept", "id", id));
+    while (transfer(laptop).optLong("received") == 0) Thread.sleep(1);
+    phone.action(json("op", "pause", "id", id));
+    Thread.sleep(90);
+    long offset = transfer(laptop).optLong("received");
+    check(offset > 0 && offset < data.length, "pause mid-transfer");
+    phone.disconnect();
+    await(() -> !laptop.online, "link loss");
+    check(
+        !laptop.armed() && laptop.view().optString("text").isEmpty(),
+        "disconnect clears access and clipboard");
+    refuse(
+        pin,
+        ticket,
+        KeyPairGenerator.getInstance("EC").generateKeyPair(),
+        "replayed invitation with another phone");
+    link(pin, "", key);
+    await(() -> phone.online, "reconnect by identity");
+    check(transfer(laptop).optLong("received") == offset, "partial bytes retained");
+    phone.action(json("op", "resume", "id", id));
+    await(
+        () -> desk.saved.containsKey("payload.apk") && !transfer(phone).has("out"),
+        "complete after reconnect");
+    check(Arrays.equals(data, desk.saved.get("payload.apk")), "byte-for-byte verified");
+    laptop.stage("empty.txt", () -> new ByteArrayInputStream(new byte[0]));
+    await(() -> transfer(phone).has("in"), "reverse direction");
+    phone.action(json("op", "accept", "id", transfer(phone).getJSONObject("in").getString("id")));
+    await(
+        () -> mobile.saved.containsKey("empty.txt") && !transfer(laptop).has("out"), "empty file");
+    laptop.stage("decline", () -> new ByteArrayInputStream(data));
+    await(() -> transfer(phone).has("in"), "offer for decline");
+    phone.action(json("op", "reject", "id", transfer(phone).getJSONObject("in").getString("id")));
+    await(() -> !transfer(laptop).has("out"), "decline removes queue entry");
+    phone.stage("bad.bin", () -> new ByteArrayInputStream(new byte[] {12, 34, 56}));
+    await(() -> transfer(laptop).has("in"), "integrity check setup");
+    String corrupt = transfer(laptop).getJSONObject("in").getString("id");
+    Files.write(new File(phone.drops.root, corrupt + ".data").toPath(), new byte[] {56, 34, 12});
+    laptop.action(json("op", "accept", "id", corrupt));
+    await(
+        () -> laptop.view().optString("note").startsWith("Could not save"),
+        "corrupt transfer rejected");
+    check(!desk.saved.containsKey("bad.bin"), "corrupt data never published");
+    phone.action(json("op", "cancel", "id", corrupt));
+    await(() -> !transfer(laptop).has("in"), "cancelled offer clears receiver");
+    laptop.action(json("op", "forget"));
+    await(() -> !phone.online, "revoked live connection");
+    refuse(pin, "", key, "revoked key rejected");
+  }
+
+  public static void main(String[] args) throws Exception {
+    SessionTest t = new SessionTest(Path.of(args[0]));
+    try {
+      t.run();
+    } finally {
+      t.listener.close();
+      t.laptop.close();
+      t.phone.close();
+      t.pool.shutdownNow();
+    }
+  }
+}

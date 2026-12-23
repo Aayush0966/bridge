@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Bridge's same-user IPC client and optional Wayland window."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import threading
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent
+SOCK = os.path.join(os.environ['XDG_RUNTIME_DIR'], 'bridge.sock')
+
+
+def connect():
+    client = socket.socket(socket.AF_UNIX)
+    try:
+        client.connect(SOCK)
+    except OSError:
+        sys.exit('Bridge is not running. Try systemctl --user restart bridge')
+    return client
+
+
+def ipc(client, message):
+    client.sendall((json.dumps(message) + '\n').encode())
+
+
+def status():
+    with connect() as client:
+        ipc(client, {'op': 'status'})
+        return json.loads(client.makefile().readline())
+
+
+def cli(args):
+    if args in (['status'], ['waybar']):
+        s = status()
+        if args[0] == 'waybar':
+            text = '⌒'
+            if s['online'] and s['battery'] >= 0:
+                text += f"  {s['battery']}%"
+            print(json.dumps({'text': text, 'class': 'connected' if s['online'] else 'offline',
+                              'tooltip': 'Bridge · ' + ('Connected' if s['online'] else 'Offline')}))
+        else:
+            print(json.dumps({k: s[k] for k in ('paired', 'peer', 'online', 'battery', 'input')}))
+        return
+    with connect() as client:
+        if args == ['watch']:
+            ipc(client, {'op': 'indicator'})
+            previous = None
+            for line in client.makefile():
+                s = json.loads(line)
+                if 'frame' in s:
+                    continue
+                d = s['drops']
+                incoming = d.get('in')
+                sending = d.get('out')
+                info = {key: s[key] for key in ('battery', 'online', 'input')}
+                if incoming and not d['accepted']:
+                    info['activity'] = 'File waiting'
+                elif incoming or sending:
+                    item = incoming or sending
+                    done = d['received'] if incoming else d['sent']
+                    info['activity'] = f"{'Receiving' if incoming else 'Sending'}  {100*done//max(1,item['size'])}%"
+                if info != previous:
+                    print(json.dumps(info), flush=True)
+                    previous = info
+            return
+        if args[0] == 'send' and len(args) > 1:
+            if not status()['paired']:
+                sys.exit('Open Bridge and pair a phone first.')
+            for name in args[1:]:
+                path = Path(name).resolve(strict=True)
+                if not (path.is_file() or path.is_dir()):
+                    sys.exit('Choose regular files')
+                ipc(client, {'op': 'send', 'path': str(path)})
+        elif args == ['share']:
+            text = sys.stdin.read(4097)
+            if not 0 < len(text) <= 4096 or not status()['online']:
+                sys.exit('Connect a phone and supply up to 4096 characters on stdin.')
+            ipc(client, {'op': 'share', 'text': text})
+        elif args == ['disarm']:
+            ipc(client, {'op': 'arm', 'value': False})
+        else:
+            sys.exit('Usage: bridge [status | waybar | watch | send PATH... | share | disarm]')
+
+
+if len(sys.argv) > 1:
+    cli(sys.argv[1:])
+    sys.exit(0)
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('WebKit2', '4.1')
+from gi.repository import Gtk, Gdk, Gio, GLib, WebKit2
+
+
+class Window(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='dev.lowkeybuilds.Bridge',
+                         flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.window = None
+
+    def do_activate(self):
+        if self.window:
+            self.window.present()
+            return
+        self.client = connect()
+        self.window = Gtk.ApplicationWindow(application=self, title='Bridge')
+        self.window.connect("destroy", self.shutdown)
+        self.window.set_default_size(1060, 720)
+        self.window.set_size_request(340, 480)
+        self.window.set_icon_name('bridge')
+        manager = WebKit2.UserContentManager()
+        manager.register_script_message_handler('bridge')
+        manager.connect('script-message-received::bridge', self.command)
+        self.web = WebKit2.WebView.new_with_user_content_manager(manager)
+        self.web.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)
+        self.web.drag_dest_add_uri_targets()
+        self.web.connect('drag-data-received', self.dropped)
+        prefs = self.web.get_settings()
+        prefs.set_enable_javascript(True)
+        prefs.set_allow_universal_access_from_file_urls(False)
+        prefs.set_enable_write_console_messages_to_stdout(False)
+        self.web.connect('decide-policy', self.policy)
+        self.web.connect('load-changed', self.loaded)
+        self.page = (ROOT / 'ui/index.html').as_uri()
+        self.web.load_uri(self.page)
+        self.window.add(self.web)
+        self.window.show_all()
+
+    def dropped(self, web, context, x, y, data, info, stamp):
+        # Only act on a native desktop drop. Page scripts cannot submit arbitrary paths.
+        web.stop_emission_by_name('drag-data-received')
+        paths = []
+        for uri in data.get_uris() or []:
+            parsed = urlsplit(uri)
+            if parsed.scheme != 'file' or parsed.netloc not in ('', 'localhost'):
+                continue
+            path = Gio.File.new_for_uri(uri).get_path()
+            if path and not Path(path).is_symlink() and (Path(path).is_file() or Path(path).is_dir()):
+                paths.append(path)
+        if not paths:
+            return
+        device = status()
+        ready = device['paired'] and len(paths) <= 32
+        title = 'Send to ' + device['peer'] + '?' if ready else (
+            'Choose up to 32 items' if device['paired'] else 'Pair your phone first')
+        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
+                                   buttons=Gtk.ButtonsType.CANCEL, text=title)
+        if ready:
+            details = '\n'.join(Path(path).name for path in paths[:5])
+            if len(paths) > 5:
+                details += f'\n+ {len(paths)-5} more'
+            dialog.format_secondary_text(details + '\n\nFolders are sent as ZIP files.')
+            dialog.add_button('Send', Gtk.ResponseType.ACCEPT)
+        response = dialog.run()
+        dialog.destroy()
+        if ready and response == Gtk.ResponseType.ACCEPT:
+            for path in paths:
+                ipc(self.client, {'op': 'send', 'path': path})
+
+    def shutdown(self, *_):
+        try:
+            ipc(self.client, {'op': 'arm', 'value': False})
+            self.client.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.client.close()
+        self.quit()
+
+    def policy(self, web, decision, kind):
+        if kind in (WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION,
+                    WebKit2.PolicyDecisionType.NAVIGATION_ACTION):
+            if decision.get_navigation_action().get_request().get_uri() != self.page:
+                decision.ignore()
+                return True
+        return False
+
+    def loaded(self, web, event):
+        if event == WebKit2.LoadEvent.FINISHED and web.get_uri() == self.page:
+            ipc(self.client, {'op': 'watch'})
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        try:
+            for line in self.client.makefile():
+                value = json.dumps(json.loads(line), ensure_ascii=True)
+                GLib.idle_add(self.render, value)
+        finally:
+            GLib.idle_add(self.render, '{"offline":true,"phone":false}')
+
+    def render(self, value):
+        self.web.evaluate_javascript('render(' + value + ')', -1, None, None, None, None, None)
+        return False
+
+    def command(self, manager, msg):
+        if self.web.get_uri() != self.page:
+            return
+        cmd = json.loads(msg.get_js_value().to_string())
+        op = cmd['op']
+        if op in ('choose', 'archive'):
+            chooser = Gtk.FileChooserNative.new('Send files', self.window,
+                                                 Gtk.FileChooserAction.OPEN, 'Send', 'Cancel')
+            if op == 'archive':
+                chooser.set_action(Gtk.FileChooserAction.SELECT_FOLDER)
+            chooser.set_select_multiple(True)
+            if chooser.run() == Gtk.ResponseType.ACCEPT:
+                for path in chooser.get_filenames():
+                    ipc(self.client, {'op': 'send', 'path': path})
+            chooser.destroy()
+        elif op == 'copy':
+            subprocess.Popen(['wl-copy', '--type', 'text/plain;charset=utf-8'],
+                             stdin=subprocess.PIPE).communicate(cmd['text'].encode())
+        elif op == 'open':
+            if urlsplit(cmd['text']).scheme in ('https', 'http'):
+                Gio.AppInfo.launch_default_for_uri(cmd['text'], None)
+        elif op == 'folder':
+            path = Path(os.environ.get('BRIDGE_INBOX', Path.home() / 'Downloads/Bridge'))
+            Gio.AppInfo.launch_default_for_uri(path.as_uri(), None)
+        elif op == 'start':
+            self.quit()
+        elif op != 'send':
+            ipc(self.client, cmd)
+
+
+if __name__ == '__main__':
+    Window().run(sys.argv)

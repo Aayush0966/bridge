@@ -2,7 +2,32 @@
 
 Bridge connects a CachyOS laptop running Hyprland with an Android phone over Wi-Fi. Pair once, then share files, pass a link between devices or control music without plugging anything in.
 
-**Status** — Proposed architecture and roadmap, with an interactive landing page showing the planned workflows.
+**Status** — First client implementation. See [setup and usage](clients.md). The Aurora website is a separate simulated tour.
+
+## What runs today
+
+The Android app and Linux user service share a Java protocol engine. Platform services own permissions, file selection, notifications and capture. A bundled offline UI uses Android WebView and GTK with WebKitGTK. Both load the same local assets and 3D device geometry. Quickshell is an optional desktop status surface.
+
+```mermaid
+flowchart TB
+    Android["Android share sheet and device controls"] --> Hub["Foreground service and Android Keystore"]
+    Hub <--> Phone["Shared Java peer"]
+    Phone <-->|"Pinned TLS 1.3 on TCP 42831"| Laptop["Linux Java peer"]
+    Laptop <-->|"User-only Unix socket"| UI["GTK window and CLI"]
+    Laptop <--> Tools["MPRIS, PipeWire and Wayland"]
+    UI --> Bar["Quickshell or Waybar"]
+```
+
+- The laptop generates a private PKCS12 keystore under its user state directory. The password file sits beside it with the same user-only permissions. Protect that directory and back it up only to trusted storage.
+- QR pairing pins the exact TLS certificate, carries a random single-use ticket and displays a six-digit comparison on both devices. The Android Keystore signing key proves phone identity against a new challenge on each connection.
+- A bounded writer multiplexes JSON control headers and binary bodies over one TCP connection. Large transfers use a window of six 128 KiB chunks. A stalled TCP path can delay interactive traffic. Audio is mono 24 kHz PCM and video uses bounded JPEG frames for initial interoperability.
+- Private disk snapshots, transfer metadata and final digest checks provide resumption. After a process restart the receiver must accept the offer again. Incomplete or failed transfers never open automatically.
+- MPRIS supplies player controls. Notification forwarding is package-name only. Screen and camera capture are one way, with Android consent. Remote input requires a five-minute Linux grant. Remote connectivity is opt-in via an existing private Tailscale interface.
+- The CLI supports app handoffs. Full app-specific state migration, cross-device playback continuation, telephone calls and a general SDK are still future work.
+
+## Original design and future directions
+
+The following proposal records the initial design. Rust, Iroh, UniFFI, Compose, SQLite, Opus and WebRTC remain possible later changes. The shared JVM engine currently avoids an Android NDK dependency and lets the same protocol code run in the desktop test suite.
 
 **Website:** [bridge.lowkeybuilds.dev](https://bridge.lowkeybuilds.dev) · [Vercel deployment](https://bridge-khaki-beta.vercel.app) · [Source repository](https://github.com/Aayush0966/bridge)
 
