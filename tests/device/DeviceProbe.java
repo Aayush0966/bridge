@@ -114,6 +114,10 @@ public final class DeviceProbe extends Instrumentation {
                   + " innerHeight + 1;return ok && back() && region.scrollTop === 0 &&"
                   + " !!document.querySelector('[data-go=choose]');})()");
       if (!"true".equals(navigation)) throw new AssertionError("Phone controls and settings");
+      hub.peer.action(Wire.json("op", "grant", "cap", "debug", "value", true));
+      hub.peer.action(Wire.json("op", "grant", "cap", "clip", "value", true));
+      hub.peer.action(Wire.json("op", "grant", "cap", "auto", "value", true));
+      await(() -> hub.peer.theirs("clip"), "desktop opted into clipboard");
       hub.peer.stage(
           "smoke.txt", () -> new ByteArrayInputStream("Android to Linux".getBytes(UTF_8)));
       await(() -> hub.peer.view().optString("note").equals("Sent smoke.txt"), "send Android file");

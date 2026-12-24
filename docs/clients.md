@@ -14,9 +14,15 @@ The two clients share a small protocol engine and a local interface. Pair one An
 2. Install `Bridge.apk` on Android 11 or later and join the same Wi-Fi, or connect the laptop to the phone's hotspot.
 3. Open **Bridge** on both. The laptop shows a code. Tap **Scan code** on the phone, check that both show the same six digits, and approve with your fingerprint.
 
-That turns everything on. Android asks once for notifications and for permission to stay connected in the background. Bridge then reconnects by itself, including after a restart of either device.
+Use **Settings → Permissions** to opt into automatic downloads, background clipboard sharing, automatic input or wireless debugging restoration. Android asks once for notifications and for permission to stay connected in the background. Bridge then reconnects by itself, including after a restart of either device.
 
-To turn a feature off, open **Settings → Turn something off** on the device it affects. To change phones, use **Forget device** on both.
+To turn a feature off, open **Settings → Permissions** on the device it affects. To change phones, use **Forget device** on both.
+
+## Noctalia Shell
+
+The installer detects the Noctalia 5 executable or the Noctalia 4 Quickshell launcher and copies the matching local plugin. If your launcher has a different name, run `bash ~/.local/share/bridge/noctalia/install.sh 5` for the Luau version or replace 5 with 4 for Quickshell. Then enable Bridge in Noctalia’s Plugins settings and add the phone widget to the bar.
+
+The widget uses a single status stream. It shows connectivity, phone battery, transfer progress and the input indicator without opening WebKit. Click to open Bridge, middle-click to ring your phone or right-click to stop active remote input. Pairing codes, clipboard text and file names stay out of the widget.
 
 ### Show the phone on the laptop
 
@@ -33,15 +39,16 @@ The phone opens as soon as that is done, and later with one click. If the phone 
 | --- | --- |
 | Phone screen | **Phone screen** shows and controls the whole phone in a normal window. Move it, resize it or keep it on another workspace. Banking apps, passwords and some lock screens stay black. |
 | Phone apps | **Phone apps** opens one app in its own window while the phone stays free. Your apps also appear in the laptop's app launcher. Closing the window returns the app to the phone. |
-| Copy and paste | Copy on the laptop, paste on the phone. Android does not let apps read the clipboard in the background, so to send the other way add the **Send clipboard** Quick Settings tile, or select text and choose **Send to laptop**. |
-| Screenshot to desktop | Share it to Bridge. It is saved on the laptop and ready to paste. |
+| Copy and paste | Enable **Shared clipboard** on both devices to send new laptop copies to the phone. Android does not let apps read the clipboard in the background, so to send the other way add the **Send clipboard** Quick Settings tile, or select text and choose **Send to laptop**. |
+| Screenshot to desktop | Share it to Bridge. Accept the file. With Shared clipboard enabled it is also ready to paste. |
 | Files and folders | Share to Bridge on the phone, add the **Bridge Drop** tile, or drag files onto the laptop window. Folders travel as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Interrupted transfers resume. |
-| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. |
-| Text or web page | Share it to Bridge. It is copied on the other device, with a button to open links. |
+| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. The desktop window asks the file manager to select a completed download. **Show received file** repeats this. If the file manager cannot select it, Bridge shows a GTK file chooser. Keep enough room for temporary and final copies. |
+| Text or web page | Enable **Text & links** on both ends. Tap **Send clipboard** or **Write text**. The receiving clipboard is replaced. Links are never opened automatically. If an older client or unavailable clipboard prevents direct delivery, use the temporary copy card. That card expires after two minutes or on disconnect. System clipboard history can last longer. |
 | Music | Use **Controls** on the phone to play, pause, seek and change volume in any MPRIS player. |
-| Trackpad | Open **Controls → Trackpad & keyboard** on the phone and use your fingerprint. It ends five minutes after the last touch, or at once with `bridge disarm`. |
-| Microphone, camera, screen | Start them under **Controls** on the phone. Select BridgeMicrophone in the calling app. For a webcam, set `BRIDGE_CAMERA` to a writable v4l2loopback device and install FFmpeg. |
+| Trackpad | Open **Controls → Trackpad & keyboard** on the phone and use your fingerprint. It ends five minutes after the last touch, on lock or with `bridge disarm`. The optional **Enable input on connect** setting requires Trackpad & keyboard and an open laptop window. Closing the window ends input. |
+| Microphone, camera, screen | Choose **Phone mic**, **Rear camera**, **Front camera** or **Screen** in Controls. The microphone needs PipeWire with pw-cat and pw-loopback. Select BridgeMicrophone in the calling app. For a webcam, set `BRIDGE_CAMERA` to a writable v4l2loopback device and install FFmpeg. |
 | App alerts | Open Settings on the phone, choose **Show app alerts on your laptop** and pick the apps. Only app names are sent. |
+| Phone logs | Use **Settings → Diagnostics → Request phone logs** on Linux and approve on Android, or choose **Send Bridge logs** on Android. Accept the text file on Linux. It includes the Android API level and up to 48 in-memory Bridge events with timestamps. No system logs, clipboard values, notifications or file names are collected. |
 | Ring | Tap Ring phone or Ring laptop. |
 
 ### For developers
@@ -82,7 +89,7 @@ Approving a laptop trusts it with this phone, and the phone with it. Pair only y
 - The laptop accepts the phone that scans its code, once, within three minutes. It names the phone when pairing finishes. If that is not yours, choose **Forget device**.
 - Copied entries that a password manager marks as private never leave the laptop.
 - Received files are saved. They are never opened or installed on their own.
-- Linking the phone screen lets this laptop user control the phone through `adb`, as any developer computer can. Bridge gets one Android permission from it, to turn wireless debugging back on when you open the phone. To undo it, use **Revoke USB debugging authorizations** in Developer options.
+- Linking the phone screen lets this laptop user control the phone through `adb`, as any developer computer can. Optional **Restore wireless debugging** in Android settings lets the laptop grant Bridge WRITE_SECURE_SETTINGS during linking. Leave this off for manual debugging. Disabling it stops Bridge requests but does not revoke existing Android permissions or ADB trust. To undo it, use **Revoke USB debugging authorizations** in Developer options.
 
 ## Network and troubleshooting
 

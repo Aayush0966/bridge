@@ -155,6 +155,10 @@ class PhoneTest(unittest.TestCase):
         self.assertFalse([c for c in self.calls('adb') if c[0] == 'pair'])
         self.assertTrue(any('WRITE_SECURE_SETTINGS' in c[-1] for c in self.calls('adb')))
 
+    def test_link_without_wireless_restore_keeps_settings_permission_off(self):
+        self.phone('link', '123456', state={**self.online, 'remote': {'debug': False}})
+        self.assertFalse(any('WRITE_SECURE_SETTINGS' in c[-1] for c in self.calls('adb')))
+
     def test_an_unrelated_adb_device_is_never_adopted(self):
         self.world(devices=['TABLET'])
         self.phone('mirror', code=3)

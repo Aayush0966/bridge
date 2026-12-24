@@ -15,7 +15,17 @@ import org.json.JSONObject;
 public class SessionTest {
   static class Sink implements Peer.Host {
     Map<String, byte[]> saved = new ConcurrentHashMap<>();
-    volatile int inputs, offers, debugging;
+    volatile int inputs, requests;
+    volatile String copied;
+    volatile boolean acceptClipboard;
+
+    public boolean clipboard(String value) {
+      if (!acceptClipboard) return false;
+      copied = value;
+      return true;
+    }
+
+    volatile int offers, debugging;
     volatile String clip = "", told = "";
     volatile Boolean link;
 
@@ -41,8 +51,11 @@ public class SessionTest {
 
     public void event(JSONObject h, byte[] b) {
       if (h.optString("t").equals("input")) inputs++;
+      if (h.optString("t").equals("reportRequest")) requests++;
+
       if (h.optString("t").equals("debug")) debugging++;
-      if (h.optString("t").equals("clip")) clip = new String(b, java.nio.charset.StandardCharsets.UTF_8);
+      if (h.optString("t").equals("clip"))
+        clip = new String(b, java.nio.charset.StandardCharsets.UTF_8);
     }
   }
 
@@ -174,10 +187,18 @@ public class SessionTest {
     check(!laptop.online && !phone.online, "only the phone can approve, with the right code");
     phone.action(json("op", "confirm", "code", code));
     await(() -> phone.online && laptop.online, "authenticated TLS link");
+    check(
+        !laptop.allowed("auto")
+            && !phone.allowed("auto")
+            && !laptop.allowed("autoInput")
+            && !phone.allowed("clip")
+            && !laptop.allowed("clip")
+            && !phone.allowed("debug"),
+        "automatic features wait for consent");
+    grant(laptop, "clip", true);
+    grant(phone, "clip", true);
     await(() -> phone.theirs("clip") && laptop.theirs("clip"), "both sides ready");
-    for (String cap : Peer.CAPABILITIES)
-      if (!laptop.allowed(cap) || !phone.allowed(cap)) throw new AssertionError(cap);
-    check(true, "one approval turns everything on");
+    check(laptop.allowed("music") && phone.allowed("sharing"), "ready after pairing");
     grant(laptop, "sharing", false);
     grant(laptop, "auto", false);
     grant(phone, "auto", false);
@@ -186,6 +207,22 @@ public class SessionTest {
     laptop.action(json("op", "grant", "cap", "sharing", "value", true));
     phone.action(json("op", "share", "text", "नेपाल ⌒"));
     await(() -> laptop.view().optString("text").equals("नेपाल ⌒"), "unicode handoff");
+    desk.acceptClipboard = true;
+    phone.action(json("op", "share", "text", "  https://example.org/  "));
+    await(
+        () ->
+            "  https://example.org/  ".equals(desk.copied)
+                && laptop.view().optString("text").isEmpty(),
+        "direct clipboard without inbox or trimming");
+    laptop.action(json("op", "reportRequest"));
+    await(() -> mobile.requests == 1, "phone receives diagnostics prompt");
+    check(!transfer(laptop).has("in"), "no automatic report upload");
+    check(
+        Devices.percent("0,42") == 42
+            && Devices.percent("0.16") == 16
+            && Devices.percent("") == -1
+            && Devices.percent("NaN") == -1,
+        "unknown volume stays distinct from mute");
     phone.action(json("op", "input", "key", "click"));
     phone.send(json("t", "battery", "value", 75));
     await(() -> laptop.view().optInt("battery") == 75, "battery status");
@@ -196,7 +233,10 @@ public class SessionTest {
     await(() -> desk.inputs == 1, "trackpad input");
     laptop.action(json("op", "arm", "value", false));
     check(!laptop.armed(), "laptop stops the trackpad");
+    grant(laptop, "autoInput", true);
+    check(laptop.allowed("autoInput"), "laptop can opt into automatic input");
     grant(laptop, "pad", false);
+    check(!laptop.allowed("autoInput"), "revoking pointer access clears automatic input");
     phone.action(json("op", "arm", "value", true));
     phone.send(json("t", "battery", "value", 74));
     await(() -> laptop.view().optInt("battery") == 74, "messages in order");
@@ -263,6 +303,7 @@ public class SessionTest {
   /** The shortcuts that skip a tap: turning one off on either device stops it. */
   void instant() throws Exception {
     check(desk.offers > 0 && mobile.offers > 0, "offers ask on both devices");
+    desk.acceptClipboard = false;
     phone.action(json("op", "share", "text", "https://example.com/a"));
     await(() -> Boolean.TRUE.equals(desk.link), "shared link recognised");
 

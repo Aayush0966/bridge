@@ -55,8 +55,18 @@ public final class Home extends Activity {
             } catch (Exception ignored) {
             }
           }
-          if (resumed) main.postDelayed(this, 140);
+          if (resumed) {
+            main.removeCallbacks(this);
+            main.postDelayed(this, h == null ? 350 : 1000);
+          }
         }
+      };
+
+  // Coalesce progress bursts while waking promptly for media and permission changes.
+  private final Runnable update =
+      () -> {
+        main.removeCallbacks(refresh);
+        main.postDelayed(refresh, 48);
       };
 
   /** The one permission prompt: fingerprint, face or the phone's own PIN. */
@@ -220,6 +230,7 @@ public final class Home extends Activity {
 
           public void onPageFinished(WebView w, String url) {
             ready = url.equals(ROOT + "index.html");
+            if (resumed) update.run();
             force = true;
           }
         });
@@ -238,8 +249,7 @@ public final class Home extends Activity {
               android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
     start();
     // Android repeats the first intent after a theme change or from Recents. Never share twice.
-    if (saved == null
-        && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
+    if (saved == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
       onNewIntent(getIntent());
     if (Build.VERSION.SDK_INT >= 33
         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -253,6 +263,7 @@ public final class Home extends Activity {
     if (Hub.instance != null) Hub.instance.hurry();
     resumed = true;
     force = true;
+    Hub.observer = update;
     web.onResume();
     main.post(refresh);
   }
@@ -260,6 +271,7 @@ public final class Home extends Activity {
   @Override
   protected void onPause() {
     resumed = false;
+    if (Hub.observer == update) Hub.observer = null;
     main.removeCallbacks(refresh);
     web.onPause();
     super.onPause();
@@ -289,6 +301,7 @@ public final class Home extends Activity {
   @Override
   protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
+    if (resumed) update.run();
     quickDrop = DropTile.ACTION.equals(i.getAction());
     if (quickDrop) force = true;
     if (SETUP.equals(i.getAction())) developer();
@@ -317,8 +330,7 @@ public final class Home extends Activity {
   }
 
   static String name(ContentResolver files, Uri u) {
-    try (Cursor c =
-        files.query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+    try (Cursor c = files.query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
       if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
     } catch (Exception ignored) {
     }
@@ -354,8 +366,10 @@ public final class Home extends Activity {
   public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
     if (code == 101 && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
       cameraOrMic(pending);
-    else if (code == 101)
+    else if (code == 101) {
+      if (Hub.instance != null) Hub.instance.logEvent("Permission declined for " + pending);
       Toast.makeText(this, "Allow this permission to use the feature", Toast.LENGTH_LONG).show();
+    }
   }
 
   @Override
@@ -446,6 +460,7 @@ public final class Home extends Activity {
         case "scan":
         case "mic":
         case "camera":
+        case "front":
           cameraOrMic(op);
           break;
         case "screen":
@@ -462,6 +477,17 @@ public final class Home extends Activity {
                   .addCategory(Intent.CATEGORY_OPENABLE)
                   .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true),
               2);
+          break;
+        case "sendClipboard":
+          if (h.peer.online && h.peer.allowed("sharing")) {
+            ClipData contents = getSystemService(ClipboardManager.class).getPrimaryClip();
+            CharSequence value =
+                contents == null || contents.getItemCount() == 0
+                    ? null
+                    : contents.getItemAt(0).getText();
+            if (value == null) h.peer.notice("Copy some text first");
+            else h.peer.action(Wire.json("op", "share", "text", value.toString()));
+          }
           break;
         case "copy":
           getSystemService(ClipboardManager.class)

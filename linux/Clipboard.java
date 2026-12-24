@@ -109,6 +109,11 @@ final class Clipboard {
             return t;
           });
 
+  boolean writeNow(String text) {
+    remember(text);
+    return store("text/plain;charset=utf-8", new ByteArrayInputStream(text.getBytes(UTF_8)));
+  }
+
   void write(String text) {
     worker.execute(
         () -> {

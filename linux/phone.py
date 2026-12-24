@@ -245,8 +245,10 @@ class Phone:
         STATE.mkdir(parents=True, exist_ok=True)
         (STATE / 'phone.json').write_text(json.dumps(self.saved))
         # Lets the Bridge app turn wireless debugging on again after a reboot or a Wi-Fi change.
-        self.adb('shell', 'pm', 'grant', PACKAGE, 'android.permission.WRITE_SECURE_SETTINGS')
-        self.command({'op': 'debug'})
+        state = self.status()
+        if state['online'] and state['remote'].get('debug'):
+            self.adb('shell', 'pm', 'grant', PACKAGE, 'android.permission.WRITE_SECURE_SETTINGS')
+            self.command({'op': 'debug'})
         # Listing apps takes a few seconds, so fill the launcher without holding anything up.
         subprocess.Popen([sys.executable, str(COMMAND), 'apps', '--menu'], start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
