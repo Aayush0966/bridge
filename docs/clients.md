@@ -20,6 +20,12 @@ bash linux/install.sh
 
 Open **Bridge** from your app launcher, or run `~/.local/bin/bridge`. The installer copies the application into `~/.local/share/bridge`, creates a desktop entry and starts `bridge.service` under your systemd user manager. No root service is installed. Existing settings and transfers live separately under `$XDG_STATE_HOME/bridge`, normally `~/.local/state/bridge`.
 
+## Noctalia Shell
+
+The installer detects the Noctalia 5 executable or the Noctalia 4 Quickshell launcher and copies the matching local plugin. If your launcher has a different name, run `bash ~/.local/share/bridge/noctalia/install.sh 5` for the Luau version or replace 5 with 4 for Quickshell. Then enable Bridge in Noctalia’s Plugins settings and add the phone widget to the bar.
+
+The widget uses a single status stream. It shows connectivity, phone battery, transfer progress and the input indicator without opening WebKit. Click to open Bridge, middle-click to ring your phone or right-click to stop active remote input. Pairing codes, clipboard text and file names stay out of the widget.
+
 ## Pair the phone
 
 1. Install the signed APK on Android 11 or later and open Bridge. Allow notifications for incoming offers. The persistent notification includes a disconnect action.
@@ -37,14 +43,15 @@ For an address change, Bridge can use Avahi on Linux with Android network servic
 | Screenshot to desktop | Use Android's share sheet, select Bridge, then Send. Accept on Linux and press Copy image. Paste into an application that accepts images. |
 | Quick access | Edit Android Quick Settings and add **Bridge Drop**. Unlock and tap the tile to choose a file or folder. |
 | File or folder | Choose **Send files** or **Send folder**, or drag local files onto the Linux window and confirm. Folders are packed as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Accept each offer. The sender can pause, resume or cancel. Nothing is installed or opened automatically. |
-| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. Use **Show in folder** next to a received file on the laptop. Keep enough room for temporary and final copies. |
-| Text or web page | Enable **Text & links** on both ends. Bridge does not read the clipboard automatically. Type or paste into Bridge, or share a URL from Android. Copy the result or open the link explicitly. Incoming text expires after two minutes, or immediately on disconnect. |
+| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. The desktop window asks the file manager to select a completed download. **Show received file** repeats this. If the file manager cannot select it, Bridge shows a GTK file chooser. Keep enough room for temporary and final copies. |
+| Text or web page | Enable **Text & links** on both ends. Tap **Send clipboard** or **Write text**. The receiving clipboard is replaced. Links are never opened automatically. If an older client or unavailable clipboard prevents direct delivery, use the temporary copy card. That card expires after two minutes or on disconnect. System clipboard history can last longer. |
 | Music | Enable **Playback** on Linux. Launch Morphenium or another MPRIS player. Use **Controls** on the phone to seek, change volume or control playback where supported. |
 | Alerts | Enable App alerts at both ends. On the phone, grant notification access and use **Choose apps** to select which apps can send alerts. Only package names are forwarded. |
-| Trackpad | Install `wlrctl` and optionally `wtype`. Enable **Settings → Permissions → Trackpad & keyboard** on Linux, then open **Controls → Trackpad & keyboard** on Android. Tap, drag to move, scroll with two fingers or send a line of text. Approval lasts five minutes. Close the window or run `bridge disarm` to stop immediately. |
-| Wireless microphone | Enable **Live sharing** on Linux. On Android tap **Controls → Mic** and grant recording permission. Select BridgeMicrophone in the calling app. Requires `pw-loopback` and `pw-cat`. |
-| Camera | With **Live sharing** enabled, tap **Controls → Camera** on the phone. The preview follows the phone’s orientation. To expose it as a webcam, set `BRIDGE_CAMERA` to an existing, writable v4l2loopback device and install FFmpeg. Bridge does not load kernel modules. |
+| Trackpad | Install `wlrctl` and optionally `wtype`. Enable **Settings → Permissions → Trackpad & keyboard** on Linux, then open **Controls → Trackpad & keyboard** on Android. Tap, drag to move, scroll with two fingers or send a line of text. **Enable input on connect** optionally starts one five-minute grant per connection while the window is open. Bridge checks the active session and its lock state. The setting cannot install missing utilities or override compositor policy. Close the window or run `bridge disarm` to stop immediately. |
+| Wireless microphone | Enable **Live sharing** on Linux. On Android tap **Controls → Phone mic** and grant recording permission. Select BridgeMicrophone in the calling app. Requires `pw-loopback` and `pw-cat`. |
+| Camera | With **Live sharing** enabled, tap **Controls → Rear camera** or **Front camera** on the phone. The preview follows the phone’s orientation. To expose it as a webcam, set `BRIDGE_CAMERA` to an existing, writable v4l2loopback device and install FFmpeg. Bridge does not load kernel modules. |
 | Screen mirror | Tap **Controls → Screen**, choose the content in Android's consent dialog and keep the Linux window open. Secure Android surfaces may appear black. Tap Stop at either end. |
+| Phone logs | Use **Settings → Diagnostics → Request phone logs** on Linux and approve on Android, or choose **Send Bridge logs** on Android. Accept the text file on Linux. It includes the Android API level and up to 48 in-memory Bridge events with timestamps. No system logs, clipboard values, notifications or file names are collected. |
 | Ring | Tap Ring phone or Ring laptop. Android uses its ringtone. Linux uses libcanberra and a desktop notification. Device sound settings still apply. |
 
 ### Hyprland controls

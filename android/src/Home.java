@@ -48,8 +48,18 @@ public final class Home extends Activity {
             } catch (Exception ignored) {
             }
           }
-          if (resumed) main.postDelayed(this, 140);
+          if (resumed) {
+            main.removeCallbacks(this);
+            main.postDelayed(this, h == null ? 350 : 1000);
+          }
         }
+      };
+
+  // Coalesce progress bursts while waking promptly for media and permission changes.
+  private final Runnable update =
+      () -> {
+        main.removeCallbacks(refresh);
+        main.postDelayed(refresh, 48);
       };
 
   private void start() {
@@ -106,6 +116,7 @@ public final class Home extends Activity {
 
           public void onPageFinished(WebView w, String url) {
             ready = url.equals(ROOT + "index.html");
+            if (resumed) update.run();
             force = true;
           }
         });
@@ -135,6 +146,7 @@ public final class Home extends Activity {
     super.onResume();
     resumed = true;
     force = true;
+    Hub.observer = update;
     web.onResume();
     main.post(refresh);
   }
@@ -142,6 +154,7 @@ public final class Home extends Activity {
   @Override
   protected void onPause() {
     resumed = false;
+    if (Hub.observer == update) Hub.observer = null;
     main.removeCallbacks(refresh);
     web.onPause();
     super.onPause();
@@ -171,6 +184,7 @@ public final class Home extends Activity {
   @Override
   protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
+    if (resumed) update.run();
     quickDrop = DropTile.ACTION.equals(i.getAction());
     if (quickDrop) force = true;
     if (!Intent.ACTION_SEND.equals(i.getAction())
@@ -235,8 +249,10 @@ public final class Home extends Activity {
   public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
     if (code == 101 && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
       cameraOrMic(pending);
-    else if (code == 101)
+    else if (code == 101) {
+      if (Hub.instance != null) Hub.instance.logEvent("Permission declined for " + pending);
       Toast.makeText(this, "Allow this permission to use the feature", Toast.LENGTH_LONG).show();
+    }
   }
 
   @Override
@@ -327,6 +343,7 @@ public final class Home extends Activity {
         case "scan":
         case "mic":
         case "camera":
+        case "front":
           cameraOrMic(op);
           break;
         case "screen":
@@ -343,6 +360,17 @@ public final class Home extends Activity {
                   .addCategory(Intent.CATEGORY_OPENABLE)
                   .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true),
               2);
+          break;
+        case "sendClipboard":
+          if (h.peer.online && h.peer.allowed("sharing")) {
+            ClipData contents = getSystemService(ClipboardManager.class).getPrimaryClip();
+            CharSequence value =
+                contents == null || contents.getItemCount() == 0
+                    ? null
+                    : contents.getItemAt(0).getText();
+            if (value == null) h.peer.notice("Copy some text first");
+            else h.peer.action(Wire.json("op", "share", "text", value.toString()));
+          }
           break;
         case "copy":
           getSystemService(ClipboardManager.class)

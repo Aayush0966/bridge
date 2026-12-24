@@ -1295,3 +1295,11 @@ textarea {
     filter: none;
   }
 }
+.grid.live {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#level {
+  min-width: 4ch;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
