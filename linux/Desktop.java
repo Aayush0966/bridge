@@ -391,9 +391,13 @@ public final class Desktop implements Peer.Host {
         else enableInput();
       }
       case "grant" -> {
-        if ("clip".equals(cmd.optString("cap")) && peer.trusted())
-          clipboard.follow(cmd.optBoolean("value"));
-        peer.action(cmd);
+        if ("clip".equals(cmd.optString("cap"))) {
+          // Start before advertising consent. The restart timer must not undo a grant in flight.
+          synchronized (clipboard) {
+            if (peer.trusted()) clipboard.follow(cmd.optBoolean("value"));
+            peer.action(cmd);
+          }
+        } else peer.action(cmd);
         if ("pad".equals(cmd.optString("cap")) && !cmd.optBoolean("value")) disarm();
         if ("autoInput".equals(cmd.optString("cap"))) {
           triedInput = false;
@@ -587,7 +591,14 @@ public final class Desktop implements Peer.Host {
       // Restart the watcher after a compositor restart, only with local consent.
       // Nothing is sent unless both devices are connected and allow it.
       timers.scheduleWithFixedDelay(
-          () -> clipboard.follow(peer.trusted() && peer.allowed("clip")), 0, 1, TimeUnit.SECONDS);
+          () -> {
+            synchronized (clipboard) {
+              clipboard.follow(peer.trusted() && peer.allowed("clip"));
+            }
+          },
+          0,
+          1,
+          TimeUnit.SECONDS);
       for (; ; ) {
         SocketChannel c = channel.accept();
         workers.execute(() -> ui(c));
