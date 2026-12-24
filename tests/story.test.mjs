@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { action, act, advanceDemo, chapters, resetDemo, route, status, tracks } from '../story/js/demo.js';
 import { composition, interpolate, transferPoint } from '../story/js/geometry.js';
 import { tone } from '../story/js/devices.js';
+import { cameraAt, exposure, follow } from '../story/js/camera.js';
 
 const start = (id) => {
   const state = { reduced: true };
@@ -172,4 +173,126 @@ test('the tour ships every referenced asset, sleeve and audio file locally', () 
     assets.add('assets/track-' + i + '.mp3');
   }
   for (const ref of assets) assert.ok(statSync(new URL(ref, root)).size > 0, ref);
+});
+
+const frames = [
+  [1920, 1080],
+  [1363, 936],
+  [768, 1024],
+  [390, 844],
+  [320, 568],
+].map(([width, height]) => ({
+  width,
+  height,
+  mobile: width / height <= 1.1,
+  top: height * 0.455,
+  bottom: height * 0.91,
+}));
+const devices = ['phone', 'laptop'];
+
+test('the camera lands on all six original chapter views', () => {
+  for (const frame of frames)
+    for (const i of chapters.keys()) {
+      const view = cameraAt(i, frame),
+        anchor = composition(i, frame);
+      for (const key of devices)
+        view[key].forEach((value, k) => assert.ok(Math.abs(value - anchor[key][k]) < 1e-7));
+      assert.equal(view.lid, 24);
+      assert.equal(exposure(i).copy, 1);
+    }
+});
+
+test('camera position and velocity match across the screen changes and chapter boundaries', () => {
+  const step = 1e-6;
+  for (const frame of frames)
+    for (let t = 0.5; t < chapters.length - 1; t += 0.5) {
+      const left = cameraAt(t - step, frame);
+      const mid = cameraAt(t, frame);
+      const right = cameraAt(t + step, { ...frame, top: frame.top + (t % 1 ? 54 : 0) });
+      for (const key of devices)
+        mid[key].forEach((value, k) => {
+          const incoming = (value - left[key][k]) / step;
+          const outgoing = (right[key][k] - value) / step;
+          assert.ok(Math.abs(incoming - outgoing) < 0.1, key + ' velocity at ' + t);
+        });
+    }
+});
+
+test('scroll smoothing reaches fractional targets, reverses and never overshoots at different refresh rates', () => {
+  for (const hz of [24, 60, 90, 120, 144]) {
+    let state = { position: 0, velocity: 0 };
+    for (const dest of [0.125, 0.55, 2.7, 5, 0.32, 0]) {
+      for (let i = 0; i < hz * 4 && state.position !== dest; i++) {
+        const start = state.position;
+        state = follow(start, state.velocity, dest, 1 / hz);
+        assert.ok(state.position >= Math.min(start, dest) && state.position <= Math.max(start, dest));
+      }
+      assert.equal(state.position, dest);
+      assert.equal(state.velocity, 0);
+    }
+    const rising = follow(0.2, 0, 1, 1 / hz);
+    const falling = follow(rising.position, rising.velocity, 0, 1 / hz);
+    assert.ok(falling.position < rising.position);
+  }
+});
+
+test('the two display layers change while hidden and skipped captions stay hidden in both directions', () => {
+  for (let i = 0; i < chapters.length - 1; i++) {
+    for (const p of [i + 0.48, i + 0.5, i + 0.52]) {
+      const { copy, screen, details } = exposure(p);
+      assert.deepEqual([copy, screen, details], [0, 0, 0]);
+    }
+  }
+  for (const flight of [
+    { from: 0, to: 5 },
+    { from: 5, to: 0 },
+  ]) {
+    for (let i = 1; i <= 4; i++) {
+      assert.equal(exposure(i, flight).copy, 0);
+      assert.equal(exposure(i, flight).details, 0);
+    }
+    assert.equal(exposure(flight.to, flight).copy, 1);
+  }
+});
+
+// Project corners independently of the DOM renderer. Sample the screen,
+// phone and keyboard edges at the extremes of the pointer parallax.
+const rot = (a, b, r) => {
+  r *= Math.PI / 180;
+  return [a * Math.cos(r) - b * Math.sin(r), a * Math.sin(r) + b * Math.cos(r)];
+};
+function corners([cx, cy, size, pitch, yaw, roll], lid) {
+  const arr = [];
+  for (const f of [-1, 1])
+    for (const y0 of lid ? [-464, 0, 446] : [-308, 308])
+      for (let dx of [-4, 4])
+        for (let dy of [-2, 2]) {
+          let [x, y, z] = [(lid ? 360 : 150) * f, y0, 0];
+          if (lid) {
+            [y, z] = rot(y, z, y0 > 0 ? 90 : lid);
+            [z, x] = rot(z, x, yaw + dx);
+            [y, z] = rot(y, z, pitch + dy);
+          } else {
+            [y, z] = rot(y, z, pitch + dy);
+            [z, x] = rot(z, x, yaw + dx);
+          }
+          [x, y] = rot(x, y, roll);
+          const k = size / (lid ? 720 : 300) / (1 - z / (lid ? 2250 : 1550));
+          arr.push([cx + x * k, cy + y * k]);
+        }
+  return arr;
+}
+
+test('both device silhouettes stay in frame throughout every pass', () => {
+  for (const frame of frames) {
+    for (let sample = 0; sample <= (chapters.length - 1) * 100; sample++) {
+      const t = sample / 100;
+      const { phone, laptop, lid } = cameraAt(t, frame);
+      const edges = [...corners(phone), ...corners(laptop, lid)];
+      assert.ok(
+        edges.every(([x, y]) => x >= 0 && x <= frame.width && y >= 0 && y <= frame.height),
+        frame.width + 'px, position ' + t,
+      );
+    }
+  }
 });

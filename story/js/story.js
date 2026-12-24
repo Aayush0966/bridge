@@ -1,6 +1,7 @@
 import { act, advanceDemo, chapters, resetDemo, two, tracks, action, status, route } from './demo.js';
 import { displayChapter, refreshDisplays, tone } from './devices.js';
 import { resizeScene, renderScene } from './scene.js';
+import { follow } from './camera.js';
 import { clamp } from './geometry.js';
 import * as player from './player.js';
 
@@ -15,6 +16,8 @@ const s = { reduced: preference.matches };
 const announce = (message) => ($('#announce').textContent = message);
 let dest = 0,
   position = 0,
+  velocity = 0,
+  flight = null,
   prev = 0,
   frame = 0,
   dirty = true,
@@ -104,7 +107,7 @@ function refresh() {
   lastPct = -1;
   invalidate();
 }
-function show(index, animate = true) {
+function show(index) {
   if (s.id === 'music') player.clearPlayer();
   $('.phone').setAttribute('aria-hidden', 'true');
   resetDemo(s, index);
@@ -116,8 +119,7 @@ function show(index, animate = true) {
   $('h1').setAttribute('aria-label', chapter.title.join(' '));
   $('h1 em').textContent = chapter.title[1];
   $('.description').textContent = chapter.description;
-  $('.hint').textContent =
-    index === last ? 'Back to start' : index === 0 ? 'Scroll to explore' : 'Next chapter';
+
   $('.progress b').textContent = two(index + 1);
   all('[data-step]').forEach((btn) => {
     if (+btn.dataset.step === index) btn.setAttribute('aria-current', 'step');
@@ -126,30 +128,33 @@ function show(index, animate = true) {
   displayChapter(s);
   refresh();
   resizeScene();
-  if (animate && !s.reduced) {
-    $('.copy').animate(
-      [
-        { opacity: 0, transform: 'translateY(13px)' },
-        { opacity: 1, transform: 'none' },
-      ],
-      { duration: 475, easing: 'cubic-bezier(.2,.75,.26,1)' },
-    );
-  }
-  announce(chapter.name + '. ' + chapter.description);
+  if (!flight || flight.to === index) announce(chapter.name + '. ' + chapter.description);
   history.replaceState(null, '', '#' + chapter.id);
 }
+
 function jump(index) {
-  const direct = s.reduced || Math.abs(index - s.chapter) > 1;
-  window.scrollTo({ top: stops.children[index].offsetTop, behavior: direct ? 'instant' : 'smooth' });
-  if (direct) {
-    dest = position = index;
-    show(index, false);
-  } else if (index === s.chapter) show(index);
+  // Native scroll owns the destination, while the same camera handles keys,
+  // chapter links and wheel input. A new gesture can interrupt any move.
+  flight = !s.reduced && Math.abs(index - position) > 1.25 ? { from: position, to: index } : null;
+  dest = index;
+  window.scrollTo({ top: stops.children[index].offsetTop, behavior: 'instant' });
+  if (s.reduced) {
+    position = index;
+    velocity = 0;
+    show(index);
+  } else if (index === s.chapter && s.phase === 'finished') show(index);
+  invalidate();
 }
 function openRoute() {
+  flight = null;
+  velocity = 0;
   dest = position = route(location.hash);
   window.scrollTo({ top: stops.children[dest].offsetTop, behavior: 'instant' });
-  show(dest, false);
+  show(dest);
+}
+function step(direction) {
+  const start = direction > 0 ? Math.floor(dest + 0.14) : Math.ceil(dest - 0.14);
+  return Math.max(0, Math.min(last, start + direction));
 }
 function playSong() {
   s.phase = 'playing';
@@ -185,6 +190,7 @@ $('.level input').oninput = (e) => player.volume(e.target.value);
 $('.skip').onclick = skip;
 $('.demo').onclick = () => {
   if (s.phase === 'scanning') return;
+  if (s.phase !== 'finished' && dest !== s.chapter) jump(s.chapter);
   if (s.reduced) prev = 0;
   if (s.phase === 'finished') {
     jump(0);
@@ -229,7 +235,7 @@ function stopEditing() {
 }
 $('.stop').onclick = stopEditing;
 $('.brand').onclick = () => jump(0);
-$('.explore').onclick = () => jump((s.chapter + 1) % chapters.length);
+$('.explore').onclick = () => jump(dest >= last - 0.14 ? 0 : step(1));
 $('.chapters').onclick = () => {
   if (s.phase === 'active') stopEditing();
   if (s.id === 'music' && s.phase === 'playing') pauseSong();
@@ -255,6 +261,7 @@ all('[data-step]').forEach(
 );
 function motion(value) {
   s.reduced = value;
+  if (value) flight = null;
   root.dataset.reduced = value;
   $('.motion').setAttribute('aria-pressed', value);
   invalidate();
@@ -270,15 +277,27 @@ function tick(now) {
   frame = 0;
   if (document.hidden || menu.open) return;
   const dt = prev ? Math.min(0.3, (now - prev) / 1000) : 0;
-  if (!dirty && prev && dt < 1 / 65) {
+  if (!dirty && position === dest && prev && dt < 1 / 65) {
     frame = requestAnimationFrame(tick);
     return;
   }
   prev = now;
-  const delta = dest - position;
-  position = s.reduced || Math.abs(delta) < 0.001 ? dest : position + delta * (1 - Math.exp(-10 * dt));
+
+  if (s.reduced) {
+    position = Math.round(dest);
+    velocity = 0;
+  } else ({ position, velocity } = follow(position, velocity, dest, dt));
+  // Keep the full-screen photograph until a viewer starts scrolling back.
+  if (s.phase === 'finished' && dest < last - 0.02 && position < last - 0.02) {
+    finish.getAnimations().forEach((animation) => animation.cancel());
+    show(last);
+  }
+  if (s.phase === 'active' && Math.abs(position - last) > 0.17) stopEditing();
+  if (flight && Math.abs(position - flight.to) < 0.09) flight = null;
   const index = Math.round(position);
   if (index !== s.chapter) show(index);
+  const hint = dest >= last - 0.14 ? 'Back to start' : dest <= 0.14 ? 'Scroll to explore' : 'Next chapter';
+  if ($('.hint').textContent !== hint) $('.hint').textContent = hint;
   const old = s.phase;
   advanceDemo(s, dt);
   if (old !== s.phase) {
@@ -295,14 +314,15 @@ function tick(now) {
     refreshDisplays(s);
     $('.status').textContent = status(s);
   }
-  if (!s.reduced || dirty) renderScene(s, position, dt, s.id === 'music' ? player.spectrum() : null);
+  if (!s.reduced || dirty)
+    renderScene(s, position, dt, s.id === 'music' ? player.spectrum() : null, flight);
   dirty = false;
   if (
     !frame &&
     ((!s.reduced && s.phase !== 'finished') ||
       s.phase === 'playing' ||
       s.phase === 'scanning' ||
-      position !== dest)
+      (!s.reduced && position !== dest))
   )
     frame = requestAnimationFrame(tick);
 }
@@ -329,13 +349,21 @@ window.addEventListener('keydown', (e) => {
   };
   if (Object.hasOwn(pages, e.key)) {
     e.preventDefault();
-    jump(Math.max(0, Math.min(last, s.chapter + pages[e.key])));
+    jump(step(pages[e.key]));
   }
 });
 window.addEventListener(
   'scroll',
   () => {
-    dest = clamp(scrollY / (size() * last)) * last;
+    const raw = clamp(scrollY / (size() * last)) * last;
+    dest = Math.abs(raw - Math.round(raw)) < 0.006 ? Math.round(raw) : raw;
+    if (!s.reduced && Math.abs(dest - position) > 1.25) {
+      flight = { from: flight?.from ?? position, to: dest };
+    } else if (flight && Math.abs(dest - flight.to) > 0.006) {
+      // The user has taken over mid-move. Restore nearby content instead of
+      // forcing a trip to the chapter originally selected.
+      flight = null;
+    }
     invalidate();
   },
   { passive: true },

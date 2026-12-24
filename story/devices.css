@@ -139,6 +139,8 @@
   border-radius: 32px;
   color: white;
   background: center/cover var(--screen);
+  background-image: var(--vista, var(--screen));
+  background-size: cover;
   font-family: DM, Arial, sans-serif;
 }
 .lid .glass {
@@ -706,7 +708,7 @@
     inset 0 0 22px #ffd29893,
     0 0 15px #ef863385;
 }
-[data-scene='resume'] .glass {
+[data-scene='resume'] .display {
   background: radial-gradient(circle at 34% 32%, #2a4f93, #050819 83%);
 }
 [data-scene='resume'] .file {
@@ -874,7 +876,7 @@
   background-position: center;
   background-size: cover;
 }
-[data-scene='music'] .glass {
+[data-scene='music'] .display {
   background: linear-gradient(168deg, #321959, #10061b);
 }
 .lid .music {
@@ -979,4 +981,20 @@
   top: 51%;
   clip-path: polygon(0 0, 100% 66%, 54% 67%, 22% 100%);
   filter: drop-shadow(0 3px 3px black);
+}
+/* One continuous highlight traverses the glass as each device turns. */
+.sheen {
+  display: block;
+  position: absolute;
+  inset: -20% -45%;
+  background: linear-gradient(
+    113deg,
+    transparent 24%,
+    #83dfff0e 34%,
+    #eafcff42 49%,
+    #fff1 51%,
+    transparent 62%
+  );
+  opacity: 0;
+  pointer-events: none;
 }
