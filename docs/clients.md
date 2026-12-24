@@ -2,74 +2,91 @@
 
 The two clients share a small protocol engine and a local interface. Pair one Android phone with one Linux user session. Both devices can exchange files while offline from the internet. Keep Bridge running on the phone and leave the Linux user service enabled.
 
-## Install on CachyOS
+## Set up once
 
-Use an active Hyprland session. Install the runtime and common adapters. If another JDK is already installed, check that `java -version` reports 17 or newer and that `keytool` is available.
+1. On the laptop, extract the build and run the installer. It asks for your password once, to install missing packages and to let your phone through the CachyOS firewall. The opening covers TCP 42831 from private networks only.
 
-```sh
-sudo pacman -S --needed jre21-openjdk python-gobject gtk3 webkit2gtk-4.1 wl-clipboard playerctl libnotify avahi
-```
+   ```sh
+   tar -xzf Bridge-Hyprland.tar.gz
+   bash Bridge-Hyprland/linux/install.sh
+   ```
 
-Extract the Linux build and install for your current user.
+2. Install `Bridge.apk` on Android 11 or later and join the same Wi-Fi, or connect the laptop to the phone's hotspot.
+3. Open **Bridge** on both. The laptop shows a code. Tap **Scan code** on the phone, check that both show the same six digits, and approve with your fingerprint.
 
-```sh
-tar -xzf Bridge-Hyprland.tar.gz
-cd Bridge-Hyprland
-bash linux/install.sh
-```
+That turns everything on. Android asks once for notifications and for permission to stay connected in the background. Bridge then reconnects by itself, including after a restart of either device.
 
-Open **Bridge** from your app launcher, or run `~/.local/bin/bridge`. The installer copies the application into `~/.local/share/bridge`, creates a desktop entry and starts `bridge.service` under your systemd user manager. No root service is installed. Existing settings and transfers live separately under `$XDG_STATE_HOME/bridge`, normally `~/.local/state/bridge`.
+To turn a feature off, open **Settings → Turn something off** on the device it affects. To change phones, use **Forget device** on both.
 
-## Pair the phone
+### Show the phone on the laptop
 
-1. Install the signed APK on Android 11 or later and open Bridge. Allow notifications for incoming offers. The persistent notification includes a disconnect action.
-2. Join the same trusted Wi-Fi network or connect the laptop to the phone's hotspot. Local access between devices must be allowed. No USB setup or debugging mode is needed.
-3. On Linux choose **Pair phone**. Tap **Scan code** in the Android app, grant camera access and scan the laptop's QR code. Invitations expire after three minutes.
-4. Confirm the six digits on both screens. Reject the request if the codes differ. Never share a screenshot of a live invitation.
-5. Open **Settings → Permissions**. File offers need individual approval. Other permissions are off until you enable them. Text and app alerts need approval on both devices. Playback, live sharing and temporary trackpad access are controlled on the laptop. To change phones, forget the pairing on both devices. Forgetting clears pending transfers and removes trust locally. It does not delete completed downloads.
+Choose **Phone screen** or **Phone apps** in the laptop window. The first time only, Android wants its own approval for this. No app can give it on your behalf.
 
-For an address change, Bridge can use Avahi on Linux with Android network service discovery. Without Avahi, use **Reconnect** on the phone and enter the laptop address displayed in its Bridge settings. Android can delay reconnection while asleep. Opening the app and tapping Reconnect retries immediately.
+1. Tap the Bridge notification on the phone. It opens the right settings page. If Developer options are still off, it opens the page with **Build number** first. Tap that seven times, then tap the notification again.
+2. Turn on **Wireless debugging**, tap **Pair device with QR code** and scan the code on the laptop. If Android asks about this network, choose **Always allow**.
+
+The phone opens as soon as that is done, and later with one click. If the phone is already trusted for `adb` on this laptop, for example over USB, even this step is skipped.
 
 ## Use the two devices
 
 | Goal | Steps |
 | --- | --- |
-| Screenshot to desktop | Use Android's share sheet, select Bridge, then Send. Accept on Linux and press Copy image. Paste into an application that accepts images. |
-| Quick access | Edit Android Quick Settings and add **Bridge Drop**. Unlock and tap the tile to choose a file or folder. |
-| File or folder | Choose **Send files** or **Send folder**, or drag local files onto the Linux window and confirm. Folders are packed as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Accept each offer. The sender can pause, resume or cancel. Nothing is installed or opened automatically. |
-| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. Use **Show in folder** next to a received file on the laptop. Keep enough room for temporary and final copies. |
-| Text or web page | Enable **Text & links** on both ends. Bridge does not read the clipboard automatically. Type or paste into Bridge, or share a URL from Android. Copy the result or open the link explicitly. Incoming text expires after two minutes, or immediately on disconnect. |
-| Music | Enable **Playback** on Linux. Launch Morphenium or another MPRIS player. Use **Controls** on the phone to seek, change volume or control playback where supported. |
-| Alerts | Enable App alerts at both ends. On the phone, grant notification access and use **Choose apps** to select which apps can send alerts. Only package names are forwarded. |
-| Trackpad | Install `wlrctl` and optionally `wtype`. Enable **Settings → Permissions → Trackpad & keyboard** on Linux, then open **Controls → Trackpad & keyboard** on Android. Tap, drag to move, scroll with two fingers or send a line of text. Approval lasts five minutes. Close the window or run `bridge disarm` to stop immediately. |
-| Wireless microphone | Enable **Live sharing** on Linux. On Android tap **Controls → Mic** and grant recording permission. Select BridgeMicrophone in the calling app. Requires `pw-loopback` and `pw-cat`. |
-| Camera | With **Live sharing** enabled, tap **Controls → Camera** on the phone. The preview follows the phone’s orientation. To expose it as a webcam, set `BRIDGE_CAMERA` to an existing, writable v4l2loopback device and install FFmpeg. Bridge does not load kernel modules. |
-| Screen mirror | Tap **Controls → Screen**, choose the content in Android's consent dialog and keep the Linux window open. Secure Android surfaces may appear black. Tap Stop at either end. |
-| Ring | Tap Ring phone or Ring laptop. Android uses its ringtone. Linux uses libcanberra and a desktop notification. Device sound settings still apply. |
+| Phone screen | **Phone screen** shows and controls the whole phone in a normal window. Move it, resize it or keep it on another workspace. Banking apps, passwords and some lock screens stay black. |
+| Phone apps | **Phone apps** opens one app in its own window while the phone stays free. Your apps also appear in the laptop's app launcher. Closing the window returns the app to the phone. |
+| Copy and paste | Copy on the laptop, paste on the phone. Android does not let apps read the clipboard in the background, so to send the other way add the **Send clipboard** Quick Settings tile, or select text and choose **Send to laptop**. |
+| Screenshot to desktop | Share it to Bridge. It is saved on the laptop and ready to paste. |
+| Files and folders | Share to Bridge on the phone, add the **Bridge Drop** tile, or drag files onto the laptop window. Folders travel as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Interrupted transfers resume. |
+| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. |
+| Text or web page | Share it to Bridge. It is copied on the other device, with a button to open links. |
+| Music | Use **Controls** on the phone to play, pause, seek and change volume in any MPRIS player. |
+| Trackpad | Open **Controls → Trackpad & keyboard** on the phone and use your fingerprint. It ends five minutes after the last touch, or at once with `bridge disarm`. |
+| Microphone, camera, screen | Start them under **Controls** on the phone. Select BridgeMicrophone in the calling app. For a webcam, set `BRIDGE_CAMERA` to a writable v4l2loopback device and install FFmpeg. |
+| App alerts | Open Settings on the phone, choose **Show app alerts on your laptop** and pick the apps. Only app names are sent. |
+| Ring | Tap Ring phone or Ring laptop. |
 
-### Hyprland controls
-
-Add `~/.local/bin` to your PATH if necessary. The CLI talks to the same local service as the window.
+### For developers
 
 ```sh
-bridge status
+bridge mirror                  # the phone in a window. --pin keeps it above other windows
+bridge app whatsapp            # one app in its own window
+bridge shot                    # phone screenshot to the clipboard, or to a file
+bridge install app-debug.apk   # install a build
+bridge open :3000              # open this laptop's dev server on the phone
+bridge logs com.example.app    # follow one app's log
+bridge shell                   # a shell on the phone
+bridge run ./gradlew build     # tell the phone when a command finishes or fails
 bridge send "$HOME/Downloads/app.apk"
 wl-paste --no-newline --type text | bridge share
-bridge watch
-bridge disarm
 ```
 
-The CLI supports automation from trusted local applications. `watch` emits JSON lines for status changes without exposing clipboard text, files or pairing codes. Use `bridge waybar` as a Waybar custom module with JSON output. For an optional clickable capsule, install Quickshell and run the following from your session.
+For a shortcut, add one line to your Hyprland configuration. Use the first form with `hyprland.lua` and the second with `hyprland.conf`.
+
+```
+hl.bind("SUPER + P", hl.dsp.exec_cmd("~/.local/bin/bridge mirror"))
+bind = SUPER, P, exec, ~/.local/bin/bridge mirror
+```
+
+The CLI supports automation from trusted local applications. `bridge watch` emits JSON lines for status changes without exposing clipboard text, files or pairing codes. Use `bridge waybar` as a Waybar custom module with JSON output. For an optional clickable capsule, install Quickshell and run the following from your session.
 
 ```sh
 qs -p "$HOME/.local/share/bridge/quickshell/shell.qml"
 ```
 
-For reliable input cut-off, call `~/.local/bin/bridge disarm` **before** starting your locker, for example in the hypridle before-sleep and lock commands. Bridge checks the logind lock hint while input is enabled. Some Wayland lockers do not update it immediately. Keep remote input off when you do not need it.
+For reliable input cut-off, call `~/.local/bin/bridge disarm` **before** starting your locker, for example in the hypridle before-sleep and lock commands. Bridge checks the logind lock hint while input is enabled. Some Wayland lockers do not update it immediately.
+
+## What pairing allows
+
+Approving a laptop trusts it with this phone, and the phone with it. Pair only your own devices.
+
+- Only the paired phone can connect. Its key never leaves the Android Keystore, and the laptop's certificate is pinned.
+- The laptop accepts the phone that scans its code, once, within three minutes. It names the phone when pairing finishes. If that is not yours, choose **Forget device**.
+- Copied entries that a password manager marks as private never leave the laptop.
+- Received files are saved. They are never opened or installed on their own.
+- Linking the phone screen lets this laptop user control the phone through `adb`, as any developer computer can. Bridge gets one Android permission from it, to turn wireless debugging back on when you open the phone. To undo it, use **Revoke USB debugging authorizations** in Developer options.
 
 ## Network and troubleshooting
 
-The default listener uses a private IPv4 address on a Wi-Fi or Ethernet interface, preferring Wi-Fi. It listens on TCP 42831. Do not expose this port publicly. QR pairing works without multicast. Optional Avahi discovery uses mDNS on UDP 5353. Guest networks and some hotspots isolate clients.
+The default listener uses a private IPv4 address on a Wi-Fi or Ethernet interface, preferring Wi-Fi. It listens on TCP 42831. Do not expose this port publicly. If the phone cannot reach the laptop, run the installer again, or allow that port in your firewall. QR pairing works without multicast. Optional Avahi discovery uses mDNS on UDP 5353. Guest networks and some hotspots isolate clients.
 
 To select a different interface or inbox, set entries in `~/.config/bridge.env` and restart the service. Paths should be absolute. For optional remote connectivity, connect both devices to your own Tailscale network and set `BRIDGE_INTERFACE=tailscale0` instead of a LAN interface. This switches the listener to the private overlay and disables LAN announcements. Enter the laptop's Tailscale IPv4 address under Reconnect. The VPN handles cross-network routing. No relay account is required for local Wi-Fi.
 
@@ -81,13 +98,12 @@ BRIDGE_NAME=CachyOS
 ```
 
 ```sh
-systemctl --user import-environment WAYLAND_DISPLAY XDG_SESSION_ID XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE
 systemctl --user restart bridge.service
 systemctl --user status bridge.service
 journalctl --user -u bridge.service -n 50
 ```
 
-If the session manager starts before Wayland, run the environment import and restart at Hyprland startup. Reopen the Bridge window after restarting its service. To stop and disable the service, run `systemctl --user disable --now bridge.service`. Use the Android notification to disconnect.
+Reopen the Bridge window after restarting its service. To stop and disable the service, run `systemctl --user disable --now bridge.service`. Use the Android notification to disconnect.
 
 ## Build from source
 
@@ -101,12 +117,29 @@ bash scripts/android.sh
 bash scripts/package.sh
 ```
 
-The outputs are `out/Bridge.apk` and `out/Bridge-Hyprland.tar.gz`. For Linux alone, run `bash linux/install.sh` in the source checkout. The Android build generates a local test keystore in `out/debug.jks`. For updates that retain app data, keep your signing key private and reuse the same key. Set `BRIDGE_KEYSTORE` and `BRIDGE_PASSWORD` for a dedicated single-key signing store. Independent test builds with different keys require uninstalling and pairing again.
+The outputs are `out/Bridge.apk` and `out/Bridge-Hyprland.tar.gz`. For Linux alone, run `bash linux/install.sh` in the source checkout. The Android build generates a local test keystore in `out/debug.jks`. Test builds signed with different keys cannot replace each other, so they need uninstalling and pairing again.
+
+### Publish updates that install over the old version
+
+Create one signing key and keep it. Anyone who has it can publish an update to your phone, and without it you cannot.
+
+```sh
+keytool -genkeypair -keystore ~/bridge-signing.p12 -storetype PKCS12 -alias bridge -keyalg RSA -keysize 3072 -validity 10000 -dname CN=Bridge
+```
+
+Add two repository secrets under **Settings → Secrets and variables → Actions**. `BRIDGE_PASSWORD` is the password you chose. `BRIDGE_KEYSTORE` is the output of this command.
+
+```sh
+base64 -w0 ~/bridge-signing.p12
+```
+
+Then push a tag such as `v0.2.0`. GitHub tests both clients, signs the APK and publishes a release.
 
 ## Test checklist
 
 - Run the loopback protocol test and the website tests with `scripts/test.sh`. The Linux smoke test separately requires working Unix domain sockets and an available runtime directory.
-- Pair without internet, change IP, deny a file, interrupt a large transfer, then verify it resumes without duplication.
+- Pair without internet, change IP, interrupt a large transfer, then verify it resumes without duplication.
+- Restart the phone and the laptop. Check that they reconnect, that the clipboard works, and that **Phone screen** opens without setup.
 - Let the phone sleep, resume, restart the service and repeat the screenshot handoff. Check microphone delay, camera orientation, notification access, media controls and input disablement on the actual devices.
 - Compare idle battery use, peak memory and transfer throughput on the target Wi-Fi. Performance depends on the handset, compositor and connection.
 

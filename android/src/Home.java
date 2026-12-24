@@ -7,6 +7,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.hardware.biometrics.BiometricManager.Authenticators;
+import android.hardware.biometrics.BiometricPrompt;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.*;
@@ -20,11 +22,13 @@ import org.json.JSONObject;
 public final class Home extends Activity {
   private WebView web;
   private static final String ROOT = "file:///android_asset/";
+  static final String SETUP = "dev.lowkeybuilds.bridge.SETUP";
   private final Handler main = new Handler(Looper.getMainLooper());
   private boolean ready, resumed, quickDrop, force = true;
   private String pending = "";
   private final List<Uri> attachments = new ArrayList<>();
-  private String shared = "";
+  private String shared = "", prompted = "";
+  private boolean sending;
   private final Runnable refresh =
       new Runnable() {
         public void run() {
@@ -35,8 +39,11 @@ public final class Home extends Activity {
                 if (!force) web.evaluateJavascript("render({phone:true,offline:true})", null);
                 force = true;
               } else if (h.consume() || force) {
+                if (sending) send(h);
                 JSONObject state =
                     h.view().put("shared", shared).put("attachments", attachments.size());
+                approve(h, state.optString("code"));
+                if (state.optBoolean("paired")) stayConnected();
                 web.evaluateJavascript(
                     "render(JSON.parse(" + JSONObject.quote(state.toString()) + "))", null);
                 if (quickDrop) {
@@ -51,6 +58,113 @@ public final class Home extends Activity {
           if (resumed) main.postDelayed(this, 140);
         }
       };
+
+  /** The one permission prompt: fingerprint, face or the phone's own PIN. */
+  private void unlock(String title, String detail, Runnable then) {
+    if (!getSystemService(KeyguardManager.class).isDeviceSecure()) {
+      then.run();
+      return;
+    }
+    new BiometricPrompt.Builder(this)
+        .setTitle(title)
+        .setDescription(detail)
+        .setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK | Authenticators.DEVICE_CREDENTIAL)
+        .build()
+        .authenticate(
+            new CancellationSignal(),
+            getMainExecutor(),
+            new BiometricPrompt.AuthenticationCallback() {
+              @Override
+              public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                then.run();
+              }
+            });
+  }
+
+  private void act(Hub hub, JSONObject action) {
+    try {
+      hub.action(action);
+    } catch (Exception e) {
+      hub.peer.notice("Could not complete that action");
+    }
+  }
+
+  private void confirm(Hub hub, String code) {
+    unlock(
+        "Pair with this laptop",
+        "It should show " + code.substring(0, 3) + " " + code.substring(3),
+        () -> act(hub, Wire.json("op", "confirm", "code", code)));
+  }
+
+  /** Scanning leads straight to the fingerprint. Without a screen lock, wait for a tap. */
+  private void approve(Hub hub, String code) {
+    if (code.equals(prompted)) return;
+    prompted = code;
+    if (!code.isEmpty() && getSystemService(KeyguardManager.class).isDeviceSecure())
+      confirm(hub, code);
+  }
+
+  /** Ask once, right after pairing, so Android does not cut the connection to save power. */
+  private void stayConnected() {
+    SharedPreferences asked = getSharedPreferences("asked", 0);
+    if (asked.getBoolean("background", false)) return;
+    asked.edit().putBoolean("background", true).apply();
+    if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))
+      try {
+        startActivity(
+            new Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName())));
+      } catch (ActivityNotFoundException unavailable) {
+      }
+  }
+
+  /**
+   * Choosing Bridge in the share sheet is the decision to send. Android ends access to shared files
+   * with this window, so return to the previous app only after they have been copied.
+   */
+  private void send(Hub hub) {
+    if (!hub.peer.trusted()) return;
+    if (!attachments.isEmpty()) transfer(hub);
+    else if (!shared.isEmpty()) {
+      if (!hub.peer.theirs("sharing") || !hub.peer.allowed("sharing")) return;
+      act(hub, Wire.json("op", "share", "text", shared));
+      shared = "";
+    } else if (!hub.peer.view().optBoolean("preparing")) {
+      sending = false;
+      Toast.makeText(this, "Sending to " + hub.peer.setting("name"), Toast.LENGTH_SHORT).show();
+      finish();
+    }
+  }
+
+  /** Open the screen with the wireless debugging switch, or the step that comes before it. */
+  private void developer() {
+    boolean ready =
+        Settings.Global.getInt(
+                getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0)
+            == 1;
+    String row = ready ? "toggle_adb_wireless" : "build_number";
+    Bundle highlight = new Bundle();
+    highlight.putString(":settings:fragment_args_key", row);
+    Toast.makeText(
+            this,
+            ready
+                ? "Open Wireless debugging, turn it on, then tap Pair device with QR code"
+                : "Tap Build number seven times, then tap the Bridge notification again",
+            Toast.LENGTH_LONG)
+        .show();
+    try {
+      startActivity(
+          new Intent(
+                  ready
+                      ? Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+                      : Settings.ACTION_DEVICE_INFO_SETTINGS)
+              .putExtra(":settings:fragment_args_key", row)
+              .putExtra(":settings:show_fragment_args", highlight));
+    } catch (ActivityNotFoundException e) {
+      startActivity(new Intent(Settings.ACTION_SETTINGS));
+    }
+  }
 
   private void start() {
     startForegroundService(new Intent(this, Hub.class));
@@ -123,7 +237,10 @@ public final class Home extends Activity {
           .registerOnBackInvokedCallback(
               android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
     start();
-    onNewIntent(getIntent());
+    // Android repeats the first intent after a theme change or from Recents. Never share twice.
+    if (saved == null
+        && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
+      onNewIntent(getIntent());
     if (Build.VERSION.SDK_INT >= 33
         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED)
@@ -133,6 +250,7 @@ public final class Home extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    if (Hub.instance != null) Hub.instance.hurry();
     resumed = true;
     force = true;
     web.onResume();
@@ -173,6 +291,7 @@ public final class Home extends Activity {
     super.onNewIntent(i);
     quickDrop = DropTile.ACTION.equals(i.getAction());
     if (quickDrop) force = true;
+    if (SETUP.equals(i.getAction())) developer();
     if (!Intent.ACTION_SEND.equals(i.getAction())
         && !Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) return;
     attachments.clear();
@@ -190,16 +309,16 @@ public final class Home extends Activity {
       CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
       if (attachments.isEmpty() && text != null)
         shared = text.subSequence(0, Math.min(text.length(), 4096)).toString();
+      sending = !attachments.isEmpty() || !shared.isEmpty();
     } catch (RuntimeException ignored) {
       attachments.clear();
     }
     force = true;
   }
 
-  private String name(Uri u) {
+  static String name(ContentResolver files, Uri u) {
     try (Cursor c =
-        getContentResolver()
-            .query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+        files.query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
       if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
     } catch (Exception ignored) {
     }
@@ -213,7 +332,7 @@ public final class Home extends Activity {
     }
     for (Uri u : attachments) {
       ContentResolver resolver = getContentResolver();
-      hub.peer.stage(name(u), () -> resolver.openInputStream(u));
+      hub.peer.stage(name(resolver, u), () -> resolver.openInputStream(u));
     }
     attachments.clear();
     force = true;
@@ -358,6 +477,7 @@ public final class Home extends Activity {
           transfer(h);
           break;
         case "dismiss":
+          sending = false;
           attachments.clear();
           shared = "";
           force = true;
@@ -368,8 +488,17 @@ public final class Home extends Activity {
         case "alertsSetup":
           startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
           break;
+        case "confirm":
+          confirm(h, j.getString("code"));
+          break;
+        case "pad":
+          unlock(
+              "Use this phone as a trackpad",
+              "Controls " + h.peer.setting("name"),
+              () -> act(h, Wire.json("op", "arm", "value", true)));
+          break;
         case "disconnect":
-          stopService(new Intent(this, Hub.class));
+          startService(new Intent(this, Hub.class).setAction("stop"));
           finish();
           break;
         default:

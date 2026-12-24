@@ -19,10 +19,12 @@ flowchart TB
 ```
 
 - The laptop generates a private PKCS12 keystore under its user state directory. The password file sits beside it with the same user-only permissions. Protect that directory and back it up only to trusted storage.
-- QR pairing pins the exact TLS certificate, carries a random single-use ticket and displays a six-digit comparison on both devices. The Android Keystore signing key proves phone identity against a new challenge on each connection.
+- QR pairing pins the exact TLS certificate, carries a random single-use ticket and displays the same six digits on both devices. The phone approves, behind its screen lock, and that turns every feature on. Each device can turn its own off. The Android Keystore signing key proves phone identity against a new challenge on each connection.
 - A bounded writer multiplexes JSON control headers and binary bodies over one TCP connection. Large transfers use a window of six 128 KiB chunks. A stalled TCP path can delay interactive traffic. Audio is mono 24 kHz PCM and video uses bounded JPEG frames for initial interoperability.
-- Private disk snapshots, transfer metadata and final digest checks provide resumption. After a process restart the receiver must accept the offer again. Incomplete or failed transfers never open automatically.
-- MPRIS supplies player controls. Notification forwarding is package-name only. Screen and camera capture are one way, with Android consent. Remote input requires a five-minute Linux grant. Remote connectivity is opt-in via an existing private Tailscale interface.
+- Private disk snapshots, transfer metadata and final digest checks provide resumption. Files from the paired device are saved without asking unless the receiver turns that off. Nothing opens automatically.
+- MPRIS supplies player controls. Notification forwarding is package-name only. Screen and camera capture are one way, with Android consent. Remote input starts with the phone's screen lock and ends five minutes after the last touch. Remote connectivity is opt-in via an existing private Tailscale interface.
+- The laptop shows the phone and its apps with `scrcpy` over wireless `adb`. Pairing `adb` once lets it grant the Android app permission to turn wireless debugging back on, so later launches need no steps. Apps open on their own virtual display and window.
+- Copied text follows `wl-paste --watch` to the phone. Android only allows clipboard reads from a focused window, so the phone sends through a tile, the selection menu or the share sheet.
 - The CLI supports app handoffs. Full app-specific state migration, cross-device playback continuation, telephone calls and a general SDK are still future work.
 
 ## Original design and future directions

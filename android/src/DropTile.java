@@ -6,7 +6,7 @@ import android.os.Build;
 import android.service.quicksettings.TileService;
 
 /** Opens the foreground file picker flow. No background clipboard or storage reads. */
-public final class DropTile extends TileService {
+public class DropTile extends TileService {
   static final String ACTION = "dev.lowkeybuilds.bridge.DROP";
 
   @Override
@@ -17,11 +17,13 @@ public final class DropTile extends TileService {
     else open();
   }
 
+  Intent target() {
+    return new Intent(this, Home.class).setAction(ACTION);
+  }
+
   private void open() {
     Intent intent =
-        new Intent(this, Home.class)
-            .setAction(ACTION)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        target().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     if (Build.VERSION.SDK_INT >= 34)
       startActivityAndCollapse(
           PendingIntent.getActivity(this, 5, intent, PendingIntent.FLAG_IMMUTABLE));

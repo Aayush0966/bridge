@@ -4,11 +4,11 @@ Wireless file sharing, media controls and device handoff between Android and Cac
 
 **Website:** [bridge.lowkeybuilds.dev](https://bridge.lowkeybuilds.dev) · [Vercel deployment](https://bridge-khaki-beta.vercel.app)
 
-Pair once, then share files, pass a link between devices or control music over local Wi-Fi. The first release is designed for use without an internet connection, account, USB setup, root access or debugging mode for the core features.
+Scan one code, approve with your fingerprint, and the two work as one. Copy on the laptop and paste on the phone. Open the phone, or any app on it, in a window on the laptop. Files, links and screenshots arrive ready to use. It all runs over local Wi-Fi, without an account, the internet or root access.
 
 **Try the clients** · [Installation and pairing](docs/clients.md) · [Implementation and roadmap](docs/architecture.md)
 
-The Android APK and the Hyprland desktop service exchange files and folders, text and links. The phone can also control a Linux media player, act as a trackpad, or share audio, camera and screen previews. Each receiving device controls access. The website remains an interactive simulation.
+The phone can also control a Linux media player, act as a trackpad, or share audio and camera. Developers get `bridge install`, `open`, `logs`, `shell` and `run` from the terminal. Showing the phone screen uses `adb` and `scrcpy`, and needs one extra scan the first time. The website remains an interactive simulation.
 
 ## Build
 

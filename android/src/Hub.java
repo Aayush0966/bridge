@@ -1,15 +1,19 @@
 package bridge;
 
 import static bridge.Wire.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.media.*;
+import android.net.*;
 import android.net.nsd.*;
 import android.os.*;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.security.keystore.*;
+import android.webkit.MimeTypeMap;
 import java.io.*;
 import java.net.*;
 import java.security.*;
@@ -21,6 +25,7 @@ import org.json.JSONObject;
 
 public final class Hub extends Service implements Peer.Host {
   static volatile Hub instance;
+  private static final int CONNECTION = 2, NOTICE = 3, OFFER = 4, MESSAGE = 5, SETUP = 6, SAVED = 100;
   Peer peer;
   private final ScheduledExecutorService driver = Executors.newScheduledThreadPool(2);
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -36,6 +41,54 @@ public final class Hub extends Service implements Peer.Host {
   private volatile String attempting = "";
   private Ringtone bell;
   private KeyPair key;
+  private volatile boolean wifi, shared;
+  private volatile String offered = "", messaged = "";
+  private int saved;
+
+  // Reconnect the moment there is a reason to, instead of waiting for the next retry.
+  private final ConnectivityManager.NetworkCallback network =
+      new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onAvailable(Network n) {
+          wifi = true;
+          hurry();
+        }
+
+        @Override
+        public void onLinkPropertiesChanged(Network n, LinkProperties link) {
+          boolean found = false;
+          for (LinkAddress a : link.getLinkAddresses()) found |= tailnet(a.getAddress());
+          shared = found;
+        }
+
+        @Override
+        public void onLost(Network n) {
+          wifi = shared = false;
+          // The address can outlive the callback briefly.
+          route(700);
+        }
+      };
+  private final BroadcastReceiver screen =
+      new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+          hurry();
+        }
+      };
+
+  void hurry() {
+    route(0);
+    failures = 0;
+    nextTry = 0;
+  }
+
+  private void route(long delay) {
+    try {
+      driver.schedule(peer::checkRoute, delay, TimeUnit.MILLISECONDS);
+    } catch (RejectedExecutionException stopping) {
+    }
+  }
+
   private final NsdManager.DiscoveryListener discovery =
       new NsdManager.DiscoveryListener() {
         public void onDiscoveryStarted(String s) {}
@@ -64,8 +117,9 @@ public final class Hub extends Service implements Peer.Host {
                 public void onResolveFailed(NsdServiceInfo n, int e) {}
 
                 public void onServiceResolved(NsdServiceInfo n) {
+                  // Only a hint: the laptop still has to prove its pinned identity.
                   if (n.getHost() instanceof Inet4Address
-                      && n.getHost().isSiteLocalAddress()
+                      && (n.getHost().isSiteLocalAddress() || tailnet(n.getHost()))
                       && !peer.online) {
                     alternate = n.getHost().getHostAddress();
                     nextTry = 0;
@@ -117,10 +171,13 @@ public final class Hub extends Service implements Peer.Host {
     settings = getSharedPreferences("device", 0);
     host = settings.getString("host", "");
     nsd = getSystemService(NsdManager.class);
-    getSystemService(NotificationManager.class)
-        .createNotificationChannel(
-            new NotificationChannel(
-                "bridge", "Device connection", NotificationManager.IMPORTANCE_LOW));
+    NotificationManager alerts = getSystemService(NotificationManager.class);
+    alerts.createNotificationChannel(
+        new NotificationChannel(
+            "bridge", "Device connection", NotificationManager.IMPORTANCE_LOW));
+    alerts.createNotificationChannel(
+        new NotificationChannel(
+            "activity", "Files and messages", NotificationManager.IMPORTANCE_HIGH));
     try {
       peer = new Peer(this, getFilesDir(), true, Build.MODEL);
       instance = this;
@@ -129,36 +186,80 @@ public final class Hub extends Service implements Peer.Host {
     }
   }
 
-  private Notification notification(String title, String line) {
-    PendingIntent open =
-        PendingIntent.getActivity(
-            this, 0, new Intent(this, Home.class), PendingIntent.FLAG_IMMUTABLE);
-    PendingIntent stop =
-        PendingIntent.getService(
-            this, 1, new Intent(this, Hub.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
-    return new Notification.Builder(this, "bridge")
+  private PendingIntent home() {
+    return PendingIntent.getActivity(
+        this, 0, new Intent(this, Home.class), PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  private Notification.Action service(int code, String label, String action, String id) {
+    Intent i = new Intent(this, Hub.class).setAction(action).putExtra("id", id);
+    return new Notification.Action.Builder(
+            null,
+            label,
+            PendingIntent.getService(
+                this, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+        .build();
+  }
+
+  private Notification.Builder builder(String channel, String title, String line) {
+    return new Notification.Builder(this, channel)
         .setSmallIcon(getResources().getIdentifier("status", "drawable", getPackageName()))
         .setContentTitle(title)
         .setContentText(line)
-        .setContentIntent(open)
-        .setOnlyAlertOnce(true)
-        .setVisibility(Notification.VISIBILITY_SECRET)
-        .addAction(new Notification.Action.Builder(null, "Disconnect", stop).build())
-        .build();
+        .setContentIntent(home())
+        .setVisibility(Notification.VISIBILITY_SECRET);
+  }
+
+  private Notification connection(String line) {
+    Notification.Builder n =
+        builder("bridge", "Bridge", line)
+            .setOnlyAlertOnce(true)
+            .addAction(service(1, "Disconnect", "stop", ""));
+    if (peer.allowed("clip") && peer.theirs("clip"))
+      n.addAction(
+          new Notification.Action.Builder(
+                  null,
+                  "Send clipboard",
+                  PendingIntent.getActivity(
+                      this,
+                      2,
+                      new Intent(this, Clip.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                      PendingIntent.FLAG_IMMUTABLE))
+              .build());
+    return n.build();
+  }
+
+  private void post(int id, Notification.Builder n) {
+    getSystemService(NotificationManager.class).notify(id, n.setAutoCancel(true).build());
   }
 
   private boolean started;
 
   @Override
   public int onStartCommand(Intent i, int flags, int id) {
-    if (i != null && "stop".equals(i.getAction())) {
+    String action = i == null || i.getAction() == null ? "" : i.getAction();
+    if (action.equals("stop")) {
+      settings.edit().putBoolean("on", false).apply();
       stopSelf();
       return START_NOT_STICKY;
     }
     if (peer == null) return START_NOT_STICKY;
     if (!started) {
+      try {
+        foreground(0, "Ready to pair");
+      } catch (IllegalStateException background) {
+        // Android can refuse a background restart. Opening the app or the next boot starts it again.
+        stopSelf();
+        return START_NOT_STICKY;
+      }
       started = true;
-      foreground(0, "Ready to pair");
+      getSystemService(ConnectivityManager.class)
+          .registerNetworkCallback(
+              new NetworkRequest.Builder()
+                  .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                  .build(),
+              network);
+      registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_ON));
       driver.scheduleWithFixedDelay(this::connect, 0, 1, TimeUnit.SECONDS);
       driver.scheduleWithFixedDelay(
           () -> {
@@ -175,14 +276,39 @@ public final class Hub extends Service implements Peer.Host {
           15,
           TimeUnit.SECONDS);
     }
-    return START_NOT_STICKY;
+    if (!action.isEmpty()) button(action, i.getStringExtra("id"));
+    return START_STICKY;
+  }
+
+  /** Notification buttons. Stale ones carry an old transfer ID and do nothing. */
+  private void button(String action, String id) {
+    try {
+      if (action.equals("accept") || action.equals("reject"))
+        peer.action(json("op", action, "id", id));
+      if (action.equals("copy") && !peer.text().isEmpty()) {
+        copy(peer.text());
+        peer.action(json("op", "clear"));
+      }
+    } catch (Exception e) {
+      peer.notice("Could not complete that action");
+    }
+  }
+
+  private void copy(String text) {
+    getSystemService(ClipboardManager.class)
+        .setPrimaryClip(ClipData.newPlainText("Bridge", text));
   }
 
   void foreground(int extra, String status) {
     startForeground(
-        2,
-        notification("Bridge", status),
+        CONNECTION,
+        connection(status),
         ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE | extra);
+  }
+
+  private void refresh() {
+    if (instance == this && started && capture == null)
+      foreground(0, peer.online ? "Connected to " + peer.setting("name") : "Waiting for laptop");
   }
 
   private void connect() {
@@ -212,7 +338,11 @@ public final class Hub extends Service implements Peer.Host {
           peer.notice("Pairing ended. Scan a fresh code on the same Wi-Fi.");
         } else {
           failures = Math.min(5, failures + 1);
-          nextTry = SystemClock.elapsedRealtime() + (1000L << failures);
+          long wait = 1000L << failures;
+          // Someone using the phone on Wi-Fi expects the laptop to appear as soon as it wakes.
+          if (wifi && getSystemService(PowerManager.class).isInteractive())
+            wait = Math.min(wait, 8000);
+          nextTry = SystemClock.elapsedRealtime() + wait;
           if (failures == 1 || failures >= 4) main.post(this::search);
         }
       }
@@ -220,9 +350,10 @@ public final class Hub extends Service implements Peer.Host {
     }
   }
 
-  static boolean vpn(String ip) {
+  /** Tailscale and some Wi-Fi networks share one address range, so look at where the phone is. */
+  private boolean vpn(String ip) {
     try {
-      return tailnet(local(ip));
+      return !shared && tailnet(local(ip));
     } catch (Exception e) {
       return false;
     }
@@ -316,7 +447,7 @@ public final class Hub extends Service implements Peer.Host {
       capture = null;
       old.close();
       peer.send(json("t", "stop"));
-      foreground(0, peer.online ? "Connected" : "Waiting for laptop");
+      refresh();
       changed();
     }
   }
@@ -335,10 +466,30 @@ public final class Hub extends Service implements Peer.Host {
         .put("mode", capture == null ? "" : capture.mode);
   }
 
-  private volatile boolean connected;
+  private volatile boolean connected, sharing;
+
+  /** Remove prompts that were answered elsewhere, cancelled or expired. */
+  private void tidy() {
+    synchronized (peer) {
+      if (!offered.isEmpty() && !offered.equals(peer.drops.waiting())) {
+        offered = "";
+        getSystemService(NotificationManager.class).cancel(OFFER);
+      }
+      if (!messaged.isEmpty() && !messaged.equals(peer.text())) {
+        messaged = "";
+        getSystemService(NotificationManager.class).cancel(MESSAGE);
+      }
+      boolean now = peer.allowed("clip") && peer.theirs("clip");
+      if (now != sharing) {
+        sharing = now;
+        main.post(this::refresh);
+      }
+    }
+  }
 
   public void changed() {
     dirty.set(true);
+    if (peer != null && instance == this) tidy();
     if (peer != null && connected != peer.online) {
       connected = peer.online;
       main.post(
@@ -347,11 +498,11 @@ public final class Hub extends Service implements Peer.Host {
             if (connected) {
               host = attempting;
               alternate = "";
-              settings.edit().putString("host", host).apply();
+              settings.edit().putString("host", host).putBoolean("on", true).apply();
               ticket = "";
               failures = 0;
               stopSearch();
-              getSystemService(NotificationManager.class).cancel(3);
+              getSystemService(NotificationManager.class).cancel(NOTICE);
               peer.send(
                   json(
                       "t",
@@ -360,9 +511,7 @@ public final class Hub extends Service implements Peer.Host {
                       getSystemService(BatteryManager.class)
                           .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)));
             }
-            if (capture == null)
-              foreground(
-                  0, connected ? "Connected to " + peer.setting("name") : "Waiting for laptop");
+            refresh();
           });
     }
   }
@@ -372,7 +521,60 @@ public final class Hub extends Service implements Peer.Host {
   }
 
   public void attention(String title, String line) {
-    getSystemService(NotificationManager.class).notify(3, notification(title, line));
+    post(NOTICE, builder("activity", title, line));
+  }
+
+  public void offer(JSONObject item) {
+    String id = item.optString("id");
+    offered = id;
+    post(
+        OFFER,
+        builder(
+                "activity",
+                "File from " + peer.setting("name"),
+                item.optString("name")
+                    + " · "
+                    + android.text.format.Formatter.formatShortFileSize(
+                        this, item.optLong("size")))
+            .addAction(service(3, "Accept", "accept", id))
+            .addAction(service(4, "Decline", "reject", id)));
+  }
+
+  public void message(boolean link) {
+    messaged = peer.text();
+    boolean copied = peer.allowed("clip");
+    if (copied) {
+      String text = messaged;
+      main.post(() -> copy(text));
+    }
+    Notification.Builder n =
+        builder(
+            "activity",
+            "From " + peer.setting("name"),
+            copied ? "Copied. Paste it anywhere." : link ? "Link" : "Text ready to copy");
+    if (!copied) n.addAction(service(5, "Copy", "copy", ""));
+    if (link)
+      n.addAction(
+          new Notification.Action.Builder(
+                  null,
+                  "Open",
+                  PendingIntent.getActivity(
+                      this,
+                      6,
+                      new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(messaged)),
+                      PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+              .build());
+    post(MESSAGE, n);
+  }
+
+  private static String type(String name) {
+    String type = URLConnection.guessContentTypeFromName(name);
+    if (type == null)
+      type =
+          MimeTypeMap.getSingleton()
+              .getMimeTypeFromExtension(
+                  name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+    return type == null ? "application/octet-stream" : type;
   }
 
   public void publish(File file, String name) throws Exception {
@@ -380,8 +582,7 @@ public final class Hub extends Service implements Peer.Host {
     v.put(MediaStore.Downloads.DISPLAY_NAME, name);
     v.put(MediaStore.Downloads.RELATIVE_PATH, "Download/Bridge");
     v.put(MediaStore.Downloads.IS_PENDING, 1);
-    String type = URLConnection.guessContentTypeFromName(name);
-    v.put(MediaStore.Downloads.MIME_TYPE, type == null ? "application/octet-stream" : type);
+    v.put(MediaStore.Downloads.MIME_TYPE, type(name));
     ContentResolver r = getContentResolver();
     android.net.Uri url = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
     if (url == null) throw new IOException();
@@ -392,7 +593,21 @@ public final class Hub extends Service implements Peer.Host {
       v.clear();
       v.put(MediaStore.Downloads.IS_PENDING, 0);
       if (r.update(url, v, null, null) != 1) throw new IOException();
-      attention("Saved to Downloads/Bridge", name);
+      int id = SAVED + saved++ % 16;
+      // Opening stays an explicit tap. For an APK that is Android's own install prompt.
+      post(
+          id,
+          builder("activity", "Saved to Downloads/Bridge", name)
+              .setContentIntent(
+                  PendingIntent.getActivity(
+                      this,
+                      id,
+                      new Intent(Intent.ACTION_VIEW)
+                          .setDataAndType(url, type(name))
+                          .addFlags(
+                              Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                  | Intent.FLAG_ACTIVITY_NEW_TASK),
+                      PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)));
     } catch (Exception e) {
       r.delete(url, null, null);
       throw e;
@@ -405,6 +620,12 @@ public final class Hub extends Service implements Peer.Host {
           if (msg.optString("t").equals("stop")) {
             stopCapture();
             peer.notice("Sharing stopped. Check stream access on the laptop.");
+          } else if (msg.optString("t").equals("clip")) {
+            copy(new String(body, UTF_8));
+          } else if (msg.optString("t").equals("debug")) {
+            debugging();
+          } else if (msg.optString("t").equals("setup")) {
+            setup();
           } else if (msg.optString("t").equals("ring") && peer.online) {
             if (bell != null) bell.stop();
             bell =
@@ -416,6 +637,26 @@ public final class Hub extends Service implements Peer.Host {
             }
           }
         });
+  }
+
+  /** Take the user straight to the switch. A service may only open a screen through a tap. */
+  private void setup() {
+    Intent open = new Intent(this, Home.class).setAction(Home.SETUP);
+    post(
+        SETUP,
+        builder("activity", "Show this phone on " + peer.setting("name"), "Tap to continue")
+            .setContentIntent(
+                PendingIntent.getActivity(this, 7, open, PendingIntent.FLAG_IMMUTABLE)));
+  }
+
+  /** Works after the laptop has granted WRITE_SECURE_SETTINGS once, while linking over adb. */
+  private void debugging() {
+    getSystemService(NotificationManager.class).cancel(SETUP);
+    try {
+      Settings.Global.putInt(getContentResolver(), "adb_wifi_enabled", 1);
+    } catch (SecurityException e) {
+      peer.send(json("t", "debug"));
+    }
   }
 
   public void disconnected() {
@@ -430,6 +671,10 @@ public final class Hub extends Service implements Peer.Host {
   @Override
   public void onDestroy() {
     instance = null;
+    if (started) {
+      getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network);
+      unregisterReceiver(screen);
+    }
     if (peer != null) {
       stopCapture();
       peer.close();
@@ -438,7 +683,8 @@ public final class Hub extends Service implements Peer.Host {
     stopSearch();
     driver.shutdownNow();
     main.removeCallbacksAndMessages(null);
-    getSystemService(NotificationManager.class).cancel(3);
+    for (int id : new int[] {NOTICE, OFFER, MESSAGE, SETUP})
+      getSystemService(NotificationManager.class).cancel(id);
     super.onDestroy();
   }
 }
