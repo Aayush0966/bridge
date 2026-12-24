@@ -2,6 +2,7 @@
 import runpy
 import sys
 
+sys.path.insert(0, 'out')  # Python does this itself when the installed command starts.
 app = runpy.run_path('out/bridge', run_name='BridgeClient')
 GLib = app['GLib']
 
