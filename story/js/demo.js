@@ -1,56 +1,11 @@
-// Each interaction lives in the browser. No device identifiers or files are read.
 export const chapters = [
-  {
-    id: 'drop',
-    name: 'Bridge Drop',
-    side: 'left',
-    title: ['Copy here.', 'Paste there.'],
-    summary: 'Send a screenshot to Linux',
-    description: 'Share a screenshot from Android and paste it on your Linux laptop over Wi-Fi.',
-  },
-  {
-    id: 'pair',
-    name: 'Pairing',
-    side: 'right',
-    title: ['Pair them', 'once.'],
-    summary: 'Check both screens',
-    description:
-      'Scan the invitation on your laptop, then check that both screens show the same six digits.',
-  },
-  {
-    id: 'resume',
-    name: 'File transfer',
-    side: 'top',
-    title: ['Wi-Fi drops.', 'Files wait.'],
-    summary: 'Resume a build at 50%',
-    description: 'Send a Bridge update to Android. Halfway through, the connection drops.',
-  },
-  {
-    id: 'read',
-    name: 'Browser handoff',
-    side: 'left',
-    title: ['Take this', 'page along.'],
-    summary: 'Send a field journal to Android',
-    description: 'Send the trail journal to your phone so you can finish reading on the way out.',
-  },
-  {
-    id: 'music',
-    name: 'Morphenium',
-    side: 'right',
-    title: ['Change', 'the track.'],
-    summary: 'Play three original tracks',
-    description: 'Play a song on your laptop. Skip to the next track or turn it down from your phone.',
-  },
-  {
-    id: 'edit',
-    name: 'Remote input',
-    side: 'left',
-    title: ['One last', 'edit.'],
-    summary: 'Use the phone as a trackpad',
-    description:
-      'Turn your phone into a trackpad. Drag across it to adjust the warmth of the opening photo.',
-  },
-];
+  ['drop', 'Bridge Drop', 'Send a screenshot to Linux'],
+  ['pair', 'Pairing', 'Compare two device codes'],
+  ['resume', 'File transfer', 'Recover an interrupted update'],
+  ['read', 'Browser handoff', 'Take the trail journal with you'],
+  ['music', 'Morphenium', 'Control music on your laptop'],
+  ['edit', 'Remote input', 'Adjust the opening photo'],
+].map(([id, name, summary]) => ({ id, name, summary }));
 export const tracks = ['Last Light', 'Monsoon', 'Daybreak'];
 export const two = (n) => String(n).padStart(2, '0');
 export function route(hash) {
@@ -91,7 +46,7 @@ export function advanceDemo(s, dt) {
   }
   if (s.phase !== 'playing' || s.id === 'music') return;
   const prev = s.progress;
-  s.progress = Math.min(1, prev + dt / { drop: 3.2, resume: 5, read: 2.7 }[s.id]);
+  s.progress = Math.min(1, prev + dt / { drop: 3.2, resume: 5, read: 1.9 }[s.id]);
   if (s.id === 'resume' && prev < 0.5 && s.progress >= 0.5) {
     s.progress = 0.5;
     s.phase = 'offline';
@@ -120,7 +75,7 @@ export function action(s) {
   if (p === 'playing') return ['pause', id === 'read' ? 'Pause' : 'Pause transfer'];
   return {
     drop: ['play', 'Play transfer'],
-    resume: ['play', 'Try a Wi-Fi drop'],
+    resume: ['play', 'Send update'],
     read: ['link', 'Send to phone'],
   }[id];
 }
@@ -164,4 +119,14 @@ export function status(s) {
     Math.round(progress * 100) +
     '%'
   );
+}
+
+export function startChapter(i) {
+  const s = {};
+  resetDemo(s, i);
+  if (s.id === 'resume') {
+    act(s);
+    advanceDemo(s, 2.5);
+  }
+  return s;
 }

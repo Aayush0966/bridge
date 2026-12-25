@@ -54,3 +54,13 @@ export function time() {
 export function onEnd(callback) {
   audio.addEventListener('ended', callback);
 }
+
+export function seek(ratio) {
+  if (current >= 0 && Number.isFinite(audio.duration)) audio.currentTime = ratio * audio.duration;
+}
+export function length() {
+  return current >= 0 && Number.isFinite(audio.duration) ? audio.duration : 16;
+}
+export function unloaded() {
+  return current < 0;
+}
