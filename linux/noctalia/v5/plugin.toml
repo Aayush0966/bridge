@@ -6,9 +6,13 @@ author = "Lowkey Builds"
 license = "MIT"
 dependencies = []
 icon = "device-mobile"
-description = "Paired phone, battery, transfers and remote input status."
+description = "Paired phone, battery, transfers and remote input status, plus today's Nepali date in the bar."
 tags = ["system"]
 
 [[widget]]
 id = "phone"
 entry = "phone.luau"
+
+[[widget]]
+id = "sambat"
+entry = "sambat.luau"
