@@ -3,11 +3,15 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import socket
 import subprocess
 import sys
 import threading
+import time
 from urllib.parse import urlsplit
+
+import phone
 
 ROOT = Path(__file__).resolve().parent
 SOCK = os.path.join(os.environ['XDG_RUNTIME_DIR'], 'bridge.sock')
@@ -32,7 +36,56 @@ def status():
         return json.loads(client.makefile().readline())
 
 
+def command(message):
+    with connect() as client:
+        ipc(client, message)
+
+
+def encode(text):
+    with connect() as client:
+        ipc(client, {'op': 'encode', 'text': text})
+        return json.loads(client.makefile().readline())['rows']
+
+
+def run(args):
+    """Run a command here and tell the phone how it went."""
+    started = time.monotonic()
+    try:
+        code = subprocess.call(args)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except OSError as error:
+        sys.exit(f'Could not run {args[0]}: {error.strerror}')
+    seconds = round(time.monotonic() - started)
+    took = f'{seconds // 60}m {seconds % 60}s' if seconds >= 60 else f'{seconds}s'
+    # The result of the command matters more than whether the phone heard about it.
+    try:
+        command({'op': 'tell', 'title': 'Finished' if code == 0 else f'Failed with exit code {code}',
+                 'text': f'{shlex.join(args)}\n{took} on {socket.gethostname()}'})
+    except (OSError, SystemExit):
+        print('Bridge is not running, so the phone was not told.', file=sys.stderr)
+    sys.exit(code)
+
+
 def cli(args):
+    if args == ['watch-shell']:
+        # Reconnect only on service exit. No repeating process launches or status queries.
+        import time
+        while True:
+            try:
+                cli(['watch'])
+            except BrokenPipeError:
+                return
+            except (SystemExit, OSError):
+                pass
+            print('{"online":false}', flush=True)
+            time.sleep(4)
+
+    if args[0] in phone.COMMANDS:
+        phone.main(args, status, command, encode)
+        return
+    if args[0] == 'run' and len(args) > 1:
+        run(args[2:] if args[1] == '--' else args[1:])
     if args in (['status'], ['waybar']):
         s = status()
         if args[0] == 'waybar':
@@ -79,10 +132,16 @@ def cli(args):
             if not 0 < len(text) <= 4096 or not status()['online']:
                 sys.exit('Connect a phone and supply up to 4096 characters on stdin.')
             ipc(client, {'op': 'share', 'text': text})
+        elif args == ['ring']:
+            ipc(client, {'op': 'ring'})
         elif args == ['disarm']:
             ipc(client, {'op': 'arm', 'value': False})
         else:
-            sys.exit('Usage: bridge [status | waybar | watch | send PATH... | share | disarm]')
+            sys.exit('Usage: bridge [status | waybar | watch | send PATH... | share | ring | disarm]\n'
+                     '       bridge run COMMAND...   tell the phone when it finishes\n'
+                     '       bridge [link | mirror | app NAME | apps]   phone windows\n'
+                     '       bridge [shot | install APK | open :PORT | logs | shell]\n'
+                     'Add --help after a phone command for its options.')
 
 
 if len(sys.argv) > 1:
@@ -100,6 +159,12 @@ class Window(Gtk.Application):
         super().__init__(application_id='dev.lowkeybuilds.Bridge',
                          flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.window = None
+        self.previous_file = None
+        self.pending_frame = None
+        self.rendering_frame = False
+        self.frame_lock = threading.Lock()
+
+        self.linking = None
 
     def do_activate(self):
         if self.window:
@@ -120,6 +185,9 @@ class Window(Gtk.Application):
         self.web.connect('drag-data-received', self.dropped)
         prefs = self.web.get_settings()
         prefs.set_enable_javascript(True)
+        prefs.set_enable_page_cache(False)
+        prefs.set_enable_webgl(False)
+        self.web.get_context().set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)
         prefs.set_allow_universal_access_from_file_urls(False)
         prefs.set_enable_write_console_messages_to_stdout(False)
         self.web.connect('decide-policy', self.policy)
@@ -161,8 +229,9 @@ class Window(Gtk.Application):
                 ipc(self.client, {'op': 'send', 'path': path})
 
     def shutdown(self, *_):
+        if self.linking:
+            self.linking.terminate()
         try:
-            ipc(self.client, {'op': 'arm', 'value': False})
             self.client.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
@@ -179,20 +248,91 @@ class Window(Gtk.Application):
 
     def loaded(self, web, event):
         if event == WebKit2.LoadEvent.FINISHED and web.get_uri() == self.page:
-            ipc(self.client, {'op': 'watch'})
+            ipc(self.client, {'op': 'watch', 'display': os.getenv('WAYLAND_DISPLAY', ''),
+                              'session': os.getenv('XDG_SESSION_ID', '')})
             threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
         try:
             for line in self.client.makefile():
-                value = json.dumps(json.loads(line), ensure_ascii=True)
-                GLib.idle_add(self.render, value)
+                state = json.loads(line)
+                if 'frame' in state:
+                    # Only one JS evaluation in flight, even when WebKit is busy.
+                    with self.frame_lock:
+                        self.pending_frame = state['frame']
+                        if not self.rendering_frame:
+                            self.rendering_frame = True
+                            GLib.idle_add(self.next_frame)
+                    continue
+                if self.previous_file is not None and state.get('file') and self.previous_file != state['file']:
+                    GLib.idle_add(self.reveal, state['file'])
+                self.previous_file = state.get('file', '')
+                GLib.idle_add(self.render, json.dumps(state, ensure_ascii=True))
         finally:
             GLib.idle_add(self.render, '{"offline":true,"phone":false}')
 
-    def render(self, value):
-        self.web.evaluate_javascript('render(' + value + ')', -1, None, None, None, None, None)
+    def next_frame(self, *_):
+        with self.frame_lock:
+            frame = self.pending_frame
+            self.pending_frame = None
+            self.rendering_frame = frame is not None
+        if frame is not None:
+            self.web.evaluate_javascript('render({frame:' + json.dumps(frame) + '})',
+                                         -1, None, None, None, self.next_frame, None)
         return False
+
+    def reveal(self, filename):
+        # Ask the file manager to select the file. Never launch downloaded content.
+        if not filename:
+            return False
+        path = Path(filename).absolute()
+        def fallback():
+            # A directory's default application can be a terminal on Hyprland.
+            chooser = Gtk.FileChooserDialog(title='Received file', transient_for=self.window,
+                                            action=Gtk.FileChooserAction.OPEN)
+            chooser.add_button('Done', Gtk.ResponseType.CLOSE)
+            chooser.set_filename(str(path))
+            chooser.connect('response', lambda dialog, *_: dialog.destroy())
+            chooser.show_all()
+        def done(bus, result, *_):
+            try:
+                bus.call_finish(result)
+            except GLib.Error:
+                fallback()
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus.call('org.freedesktop.FileManager1', '/org/freedesktop/FileManager1',
+                     'org.freedesktop.FileManager1', 'ShowItems',
+                     GLib.Variant('(ass)', ([path.as_uri()], '')), None, Gio.DBusCallFlags.NONE,
+                     2000, None, done, None)
+        except GLib.Error:
+            fallback()
+        return False
+
+    def render(self, value, function='render'):
+        self.web.evaluate_javascript(function + '(' + value + ')', -1, None, None, None, None, None)
+        return False
+
+    def phone(self, op, args):
+        """Phone windows can take seconds to open, so never wait on the interface thread."""
+        def work():
+            task = subprocess.Popen([sys.executable, str(ROOT / 'bridge'), *args],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True)
+            if op == 'link':
+                self.linking = task
+                first = task.stdout.readline()
+                if first.startswith('{'):
+                    GLib.idle_add(self.render, json.dumps({'op': 'code', **json.loads(first)}),
+                                  'phoneResult')
+            out, error = task.communicate()
+            if task.returncode < 0:
+                return  # The setup was closed.
+            result = {'op': op, 'ok': task.returncode == 0,
+                      'setup': task.returncode == phone.SETUP,
+                      'text': (error if task.returncode else out).strip()}
+            GLib.idle_add(self.render, json.dumps(result), 'phoneResult')
+        threading.Thread(target=work, daemon=True).start()
 
     def command(self, manager, msg):
         if self.web.get_uri() != self.page:
@@ -209,6 +349,10 @@ class Window(Gtk.Application):
                 for path in chooser.get_filenames():
                     ipc(self.client, {'op': 'send', 'path': path})
             chooser.destroy()
+        elif op == 'sendClipboard':
+            def share(clipboard, text, *_):
+                ipc(self.client, {'op': 'share', 'text': (text or '')[:4097]})
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).request_text(share, None)
         elif op == 'copy':
             subprocess.Popen(['wl-copy', '--type', 'text/plain;charset=utf-8'],
                              stdin=subprocess.PIPE).communicate(cmd['text'].encode())
@@ -216,10 +360,20 @@ class Window(Gtk.Application):
             if urlsplit(cmd['text']).scheme in ('https', 'http'):
                 Gio.AppInfo.launch_default_for_uri(cmd['text'], None)
         elif op == 'folder':
-            path = Path(os.environ.get('BRIDGE_INBOX', Path.home() / 'Downloads/Bridge'))
-            Gio.AppInfo.launch_default_for_uri(path.as_uri(), None)
+            self.reveal(self.previous_file)
         elif op == 'start':
             self.quit()
+        elif op == 'mirror':
+            self.phone(op, ['mirror'])
+        elif op == 'app':
+            self.phone(op, ['app', cmd['package']])
+        elif op == 'apps':
+            self.phone(op, ['apps', '--json'])
+        elif op == 'link':
+            self.phone(op, ['link', '--json'])
+        elif op == 'unlink':
+            if self.linking:
+                self.linking.terminate()
         elif op != 'send':
             ipc(self.client, cmd)
 

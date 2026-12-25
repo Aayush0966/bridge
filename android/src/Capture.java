@@ -35,6 +35,9 @@ final class Capture {
   private ImageReader reader;
   private HandlerThread worker;
   private long last;
+  private Bitmap padded, cropped;
+  private Canvas crop;
+  private final ByteArrayOutputStream screenBytes = new ByteArrayOutputStream();
 
   Capture(Hub hub) {
     this.hub = hub;
@@ -55,13 +58,15 @@ final class Capture {
               AudioFormat.ENCODING_PCM_16BIT,
               Math.max(8192, min * 2));
       mic.startRecording();
+      if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
+        throw new IOException("Microphone unavailable");
       new Thread(this::record, "Bridge microphone").start();
       return;
     }
     worker = new HandlerThread("Bridge frames");
     worker.start();
     Handler handler = new Handler(worker.getLooper());
-    if (type.equals("camera")) {
+    if (type.equals("camera") || type.equals("front")) {
       hub.foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA, "Camera in use");
       handler.post(this::camera);
     } else {
@@ -99,7 +104,7 @@ final class Capture {
   private void record() {
     try {
       while (!ended) {
-        byte[] pcm = new byte[1920];
+        byte[] pcm = new byte[960];
         int n = mic.read(pcm, 0, pcm.length);
         if (n <= 0) break;
         if (!ended)
@@ -115,14 +120,19 @@ final class Capture {
     if (ended) return;
     try {
       Camera.CameraInfo info = new Camera.CameraInfo();
-      int id = 0;
+      int desired =
+          mode.equals("front")
+              ? Camera.CameraInfo.CAMERA_FACING_FRONT
+              : Camera.CameraInfo.CAMERA_FACING_BACK;
+      int id = -1;
       for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
         Camera.getCameraInfo(i, info);
-        if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
+        if (info.facing == desired) {
           id = i;
           break;
         }
       }
+      if (id < 0) throw new IOException("Missing camera");
       Camera.getCameraInfo(id, info);
       camera = Camera.open(id);
       boolean front = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT;
@@ -150,27 +160,45 @@ final class Capture {
       camera.setPreviewTexture(texture);
       CameraFrames frames = new CameraFrames(size.width, size.height);
       ByteArrayOutputStream out = new ByteArrayOutputStream();
-      camera.setPreviewCallback(
+      int bytes = size.width * size.height * 3 / 2;
+      camera.addCallbackBuffer(new byte[bytes]);
+      camera.addCallbackBuffer(new byte[bytes]);
+      camera.setPreviewCallbackWithBuffer(
           (pixels, c) -> {
-            if (skip()) return;
-            int device = sensor ? deviceDegrees : (360 - screen.getRotation() * 90) % 360;
-            int angle = CameraFrames.rotation(info.orientation, device, front);
-            int w = angle % 180 == 0 ? size.width : size.height;
-            int h = angle % 180 == 0 ? size.height : size.width;
-            out.reset();
-            if (new YuvImage(frames.orient(pixels, angle), ImageFormat.NV21, w, h, null)
-                .compressToJpeg(new Rect(0, 0, w, h), 72, out)) frame(out, true);
+            if (ended || pixels == null) return;
+            try {
+              if (skip()) return;
+              int device = sensor ? deviceDegrees : (360 - screen.getRotation() * 90) % 360;
+              int angle = CameraFrames.rotation(info.orientation, device, front);
+              int w = angle % 180 == 0 ? size.width : size.height;
+              int h = angle % 180 == 0 ? size.height : size.width;
+              out.reset();
+              if (new YuvImage(frames.orient(pixels, angle), ImageFormat.NV21, w, h, null)
+                  .compressToJpeg(new Rect(0, 0, w, h), 68, out)) frame(out, true);
+            } finally {
+              synchronized (Capture.this) {
+                if (!ended) c.addCallbackBuffer(pixels);
+              }
+            }
           });
-      camera.setErrorCallback((code, c) -> finish());
+      camera.setErrorCallback((code, c) -> cameraFailed());
       camera.startPreview();
     } catch (Exception e) {
-      finish();
+      cameraFailed();
     }
+  }
+
+  private void cameraFailed() {
+    if (!ended) {
+      hub.logEvent("Camera unavailable");
+      hub.peer.notice("Camera unavailable. Close other camera apps or try the other lens.");
+    }
+    finish();
   }
 
   private boolean skip() {
     long time = SystemClock.elapsedRealtime();
-    if (ended || time - last < 90) return true;
+    if (ended || time - last < (mode.equals("screen") ? 90 : 45)) return true;
     last = time;
     return false;
   }
@@ -180,23 +208,36 @@ final class Capture {
       hub.peer.send(json("t", "video", "camera", isCamera), out.toByteArray());
   }
 
-  private void screen(ImageReader source) {
+  private synchronized void screen(ImageReader source) {
     try (Image im = source.acquireLatestImage()) {
       if (im == null || skip()) return;
       Image.Plane plane = im.getPlanes()[0];
       ByteBuffer buf = plane.getBuffer();
       int stride = plane.getRowStride() / 4;
-      Bitmap padded = Bitmap.createBitmap(stride, im.getHeight(), Bitmap.Config.ARGB_8888);
+      if (padded == null || padded.getWidth() != stride) {
+        releaseScreen();
+        padded = Bitmap.createBitmap(stride, im.getHeight(), Bitmap.Config.ARGB_8888);
+        cropped =
+            stride == im.getWidth()
+                ? padded
+                : Bitmap.createBitmap(im.getWidth(), im.getHeight(), Bitmap.Config.ARGB_8888);
+        if (cropped != padded) crop = new Canvas(cropped);
+      }
       padded.copyPixelsFromBuffer(buf);
-      Bitmap cropped = Bitmap.createBitmap(padded, 0, 0, im.getWidth(), im.getHeight());
-      ByteArrayOutputStream out = new ByteArrayOutputStream();
-      cropped.compress(Bitmap.CompressFormat.JPEG, 70, out);
-      frame(out, false);
-      if (cropped != padded) cropped.recycle();
-      padded.recycle();
+      if (crop != null) crop.drawBitmap(padded, 0, 0, null);
+      screenBytes.reset();
+      cropped.compress(Bitmap.CompressFormat.JPEG, 70, screenBytes);
+      frame(screenBytes, false);
     } catch (Exception e) {
       finish();
     }
+  }
+
+  private void releaseScreen() {
+    crop = null;
+    if (cropped != null && cropped != padded) cropped.recycle();
+    if (padded != null) padded.recycle();
+    cropped = padded = null;
   }
 
   private void finish() {
@@ -217,12 +258,13 @@ final class Capture {
     }
     if (orientation != null) orientation.disable();
     if (camera != null) {
-      camera.setPreviewCallback(null);
+      camera.setPreviewCallbackWithBuffer(null);
       camera.release();
     }
     if (texture != null) texture.release();
     if (display != null) display.release();
     if (reader != null) reader.close();
+    releaseScreen();
     if (projection != null) projection.stop();
     if (worker != null) worker.quitSafely();
   }
