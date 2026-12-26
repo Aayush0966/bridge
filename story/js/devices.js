@@ -65,7 +65,3 @@ export function mountDevices() {
       </div>
     </div>`;
 }
-
-export function tone(amount) {
-  return `sepia(${Math.abs(amount - 0.5) * 0.93}) saturate(${1.14 + amount * 0.4}) hue-rotate(${amount < 0.5 ? (amount - 0.5) * -380 : 0}deg) brightness(${0.86 + amount * 0.26})`;
-}
