@@ -2,7 +2,9 @@
 
 Bridge connects a CachyOS laptop running Hyprland with an Android phone over Wi-Fi. Pair once, then share files, pass a link between devices or control music without plugging anything in.
 
-**Status** — Proposed architecture and roadmap. This repository starts with the project plan.
+**Status** — Proposed architecture and roadmap, with a live interactive tour of the planned workflows.
+
+**Live tour:** [bridge.lowkeybuilds.dev](https://bridge.lowkeybuilds.dev) · [Vercel deployment](https://bridge-khaki-beta.vercel.app) · [Source repository](https://github.com/Aayush0966/bridge)
 
 ## First release
 
