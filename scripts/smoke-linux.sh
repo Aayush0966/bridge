@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+export XDG_RUNTIME_DIR="$tmp" XDG_STATE_HOME="$tmp" BRIDGE_INBOX="$tmp/Downloads"
+cp linux/bridge-daemon out/
+out/bridge-daemon &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+for i in {1..100}; do [[ -S "$tmp/bridge.sock" ]] && break; sleep 0.1; done
+linux/bridge status
+python3 - <<'PY'
+import json, os, socket
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.settimeout(6)
+    sock.connect(os.environ['XDG_RUNTIME_DIR']+'/bridge.sock')
+    stream=sock.makefile()
+    sock.sendall(b'{"op":"watch"}\n')
+    status=json.loads(stream.readline())
+    assert not status["paired"]
+    if status['address']:
+        sock.sendall(b'{"op":"invite"}\n')
+        for i in range(5):
+            s=json.loads(stream.readline())
+            if s.get("qr","").startswith("data:image/png;base64,"):
+                break
+        else:
+            raise AssertionError("No QR")
+        sock.sendall(b'{"op":"abort"}\n')
+        print("PASS desktop pairing QR")
+    print("PASS desktop IPC")
+PY
