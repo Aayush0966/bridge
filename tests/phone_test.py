@@ -232,8 +232,10 @@ class PhoneTest(unittest.TestCase):
         self.phone('app', 'whatsapp')
         args = self.calls('scrcpy')[-1]
         for flag in ('--new-display=460x960/180', '--start-app=com.whatsapp', '--flex-display',
-                     '--no-vd-destroy-content', '--no-audio', 'WhatsApp · Pixel 9'):
+                     '--no-audio', 'WhatsApp · Pixel 9'):
             self.assertIn(flag, args)
+        # Closing the window must end the app, not move it back to the phone.
+        self.assertNotIn('--no-vd-destroy-content', args)
 
     def test_older_scrcpy_gets_only_flags_it_knows(self):
         self.linked()

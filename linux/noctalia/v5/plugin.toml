@@ -58,3 +58,12 @@ open_near_click = true
     { value = "english", label_key = "settings.script.english" },
     { value = "nepali", label_key = "settings.script.nepali" },
   ]
+
+[[panel]]
+id = "phone-panel"
+entry = "phone-panel.luau"
+width = 360
+height = 460
+placement = "attached"
+position = "auto"
+open_near_click = true

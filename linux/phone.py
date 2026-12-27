@@ -314,8 +314,9 @@ class Phone:
         # A flexible display is redrawn at the window's own size, so resizing or tiling reflows it.
         size, dpi = ((460, 960), 180) if flex else ((1080, 2160), 420)
         args = [f'--new-display={size[0]}x{size[1]}/{dpi}', f'--start-app={package}']
-        # Closing the window hands the app back to the phone instead of ending it.
-        optional = ['--flex-display', '--keep-active', '--no-vd-destroy-content',
+        # No --no-vd-destroy-content: closing the window ends the app instead of
+        # moving it back onto the phone screen.
+        optional = ['--flex-display', '--keep-active',
                     '--no-vd-system-decorations', '--display-ime-policy=hide']
         self.show(f"{name} · {self.saved['name']}", args + ([] if sound else ['--no-audio']),
                   size, pin, tile, optional)

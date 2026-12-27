@@ -44,7 +44,7 @@ echo 'PASS the firewall is tried again until it works'
 
 install
 never 'sudo '
-for file in bridge bridge-daemon phone.py bridge.jar ui/index.html; do
+for file in bridge bridge-daemon phone.py bridge.jar noctalia/v5/phone-panel.luau; do
   test -e "$tmp/home/.local/share/bridge/$file"
 done
 grep -q 'WantedBy=default.target graphical-session.target' "$tmp/home/.config/systemd/user/bridge.service"

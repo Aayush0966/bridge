@@ -24,7 +24,7 @@ noctalia.runStream("exec " .. bridge .. " watch-shell", function(line)
 end)
 
 function onClick()
-  noctalia.runAsync(bridge)
+  noctalia.togglePanel("lowkeybuilds/bridge:phone-panel")
 end
 
 function onMiddleClick()
@@ -32,5 +32,5 @@ function onMiddleClick()
 end
 
 function onRightClick()
-  if armed then noctalia.runAsync(bridge .. " disarm") else onClick() end
+  if armed then noctalia.runAsync(bridge .. " disarm") else noctalia.togglePanel("lowkeybuilds/bridge:phone-panel") end
 end

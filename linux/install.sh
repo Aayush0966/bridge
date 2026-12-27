@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 # blocks incoming connections by default. The opening covers private networks only.
 missing=()
 if command -v pacman >/dev/null; then
-  mapfile -t missing < <(pacman -T python-gobject gtk3 webkit2gtk-4.1 wl-clipboard playerctl \
+  mapfile -t missing < <(pacman -T wl-clipboard playerctl \
     libnotify avahi android-tools scrcpy wtype 2>/dev/null || true)
   pacman -T 'java-runtime>=17' >/dev/null 2>&1 || missing+=(jre21-openjdk)
 fi
@@ -52,7 +52,8 @@ fi
 if [[ -d core ]]; then bash scripts/linux.sh; fi
 base="$HOME/.local/share/bridge"
 mkdir -p "$base" "$HOME/.local/bin" "$HOME/.config/systemd/user" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
-cp -r out/bridge.jar out/lib out/ui linux/quickshell linux/noctalia linux/bridge{,-daemon} linux/phone.py "$base/"
+cp -r out/bridge.jar out/lib linux/quickshell linux/noctalia linux/bridge{,-daemon} linux/phone.py "$base/"
+rm -rf "$base/ui" "$HOME/.local/share/applications/dev.lowkeybuilds.Bridge.desktop"
 chmod 755 "$base/bridge" "$base/bridge-daemon"
 ln -sfn "$base/bridge" "$HOME/.local/bin/bridge"
 cp out/ui/assets/bridge.svg "$HOME/.local/share/icons/hicolor/scalable/apps/"
@@ -73,20 +74,11 @@ EnvironmentFile=-%h/.config/bridge.env
 [Install]
 WantedBy=default.target graphical-session.target
 UNIT
-cat >"$HOME/.local/share/applications/dev.lowkeybuilds.Bridge.desktop" <<ENTRY
-[Desktop Entry]
-Name=Bridge
-Type=Application
-Exec="$base/bridge"
-Icon=bridge
-Categories=Utility;Network;
-Terminal=false
-ENTRY
 systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_ID HYPRLAND_INSTANCE_SIGNATURE
 systemctl --user daemon-reload
 systemctl --user reenable -q bridge.service
 systemctl --user restart bridge.service
-echo 'Open Bridge from your app launcher.'
+echo 'Bridge runs as a service. Click the Bridge widget in Noctalia.'
 if command -v noctalia >/dev/null; then
   bash "$base/noctalia/install.sh" 5
 elif command -v noctalia-shell >/dev/null; then
