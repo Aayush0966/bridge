@@ -1,10 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { action, act, advanceDemo, chapters, resetDemo, route, status, tracks } from '../story/js/demo.js';
-import { composition, interpolate, transferPoint } from '../story/js/geometry.js';
+import {
+  action,
+  act,
+  advanceDemo,
+  chapters,
+  resetDemo,
+  startChapter,
+  route,
+  status,
+  tracks,
+} from '../story/js/demo.js';
+import { heroPose, transferPoint } from '../story/js/geometry.js';
 import { tone } from '../story/js/devices.js';
-import { cameraAt, exposure, follow } from '../story/js/camera.js';
+import { passage, follow } from '../story/js/camera.js';
+
+import { ringPoint } from '../story/js/portal.js';
+import { altitude } from '../story/js/terrain.js';
 
 const start = (id) => {
   const state = { reduced: true };
@@ -92,7 +105,7 @@ test('Wi-Fi interruption catches even a long frame and preserves progress until 
   assert.equal(s.phase, 'offline');
 });
 
-test('player uses the media clock, and leaving resets chapter state', () => {
+test('player uses the media clock and restarting resets its state', () => {
   const s = start('music');
   for (const [i, name] of tracks.entries()) {
     s.track = i;
@@ -123,51 +136,38 @@ test('the last photo keeps the chosen tone until restart', () => {
   assert.equal(s.warmth, 50);
 });
 
-test('every camera pose has a visible center and interpolates continuously across viewport shapes', () => {
-  for (const [width, height, top] of [
-    [1363, 936, 0],
-    [812, 375, 0],
-    [320, 568, 266],
-    [390, 844, 375],
-    [768, 1024, 433],
-  ]) {
-    const f = { width, height, top, bottom: height - 54, mobile: width / height <= 1.1 };
-    const poses = chapters.map((_, i) => composition(i, f));
-    for (const [i, pose] of poses.entries()) {
-      for (const key of ['laptop', 'phone', 'record']) {
-        const a = pose[key],
-          b = poses[(i + 1) % poses.length][key];
-        assert.deepEqual(interpolate(a, b, 0), a);
-        for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-          const p = interpolate(a, b, t);
-          assert.ok(p.every(Number.isFinite));
-          assert.ok(p[0] > 0 && p[0] < width && p[1] > top && p[1] < f.bottom && p[2] > 0);
-        }
-      }
-    }
-  }
+test('the transfer chapter opens interrupted and can complete without resending the first half', () => {
+  const s = startChapter(route('#resume'));
+  assert.equal(s.progress, 0.5);
+  assert.equal(s.phase, 'offline');
+  act(s);
+  advanceDemo(s, 2.5);
+  assert.equal(s.phase, 'done');
+  assert.equal(s.progress, 1);
+  const replay = startChapter(s.chapter);
+  assert.equal(replay.progress, 0.5);
+  assert.equal(replay.phase, 'offline');
 });
 
-test('each transfer path begins and ends on the two screens with depth between them', () => {
-  for (const id of ['drop', 'resume', 'read']) {
-    const path = { id, unit: 1363, a: { x: 60, y: 450 }, b: { x: 740, y: 310 } };
-    for (const t of [0, 1]) {
-      const v = transferPoint(path, t),
-        point = t ? path.b : path.a;
-      assert.ok(Math.hypot(v.x - point.x, v.y - point.y, v.z) < 1e-8);
-    }
-    assert.ok(transferPoint(path, 0.5).z > 0);
+test('the opening photograph leaves one screen, arcs toward the viewer and lands on the other', () => {
+  const path = { unit: 1363, a: { x: 60, y: 450 }, b: { x: 740, y: 310 } };
+  for (const t of [0, 1]) {
+    const v = transferPoint(path, t),
+      point = t ? path.b : path.a;
+    assert.ok(Math.hypot(v.x - point.x, v.y - point.y, v.z) < 1e-8);
   }
+  assert.ok(transferPoint(path, 0.5).z > 0);
 });
 
 test('the tour ships every referenced asset, sleeve and audio file locally', () => {
   const root = new URL('../story/', import.meta.url);
   const assets = new Set();
-  for (const file of ['index.html', 'story.css', 'devices.css']) {
+  for (const file of ['index.html', 'story.css', 'devices.css', 'chapters.css']) {
     const content = readFileSync(new URL(file, root), 'utf8');
     for (const [ref] of content.matchAll(/assets\/[\w.-]+/g)) assets.add(ref);
   }
   assert.ok(assets.has('assets/summit.webp'));
+  assert.ok(assets.has('assets/trail.webp'));
   for (const i of tracks.keys()) {
     assets.add('assets/sleeve-' + i + '.webp');
     assets.add('assets/track-' + i + '.mp3');
@@ -188,38 +188,85 @@ const frames = [
   top: height * 0.455,
   bottom: height * 0.91,
 }));
-const devices = ['phone', 'laptop'];
 
-test('the camera lands on all six original chapter views', () => {
-  for (const frame of frames)
-    for (const i of chapters.keys()) {
-      const view = cameraAt(i, frame),
-        anchor = composition(i, frame);
-      for (const key of devices)
-        view[key].forEach((value, k) => assert.ok(Math.abs(value - anchor[key][k]) < 1e-7));
-      assert.equal(view.lid, 24);
-      assert.equal(exposure(i).copy, 1);
-    }
+test('the devices belong only to the opening shot', () => {
+  const text = readFileSync(new URL('../story/index.html', import.meta.url), 'utf8');
+  const scenes = text.split('<section class="set ').slice(1);
+  assert.equal(scenes.length, chapters.length);
+  for (const [index, signature] of [
+    'rig phone',
+    'class="gate"',
+    'class="terrain"',
+    'class="book"',
+    'class="plinth"',
+    'class="scene-image"',
+  ].entries())
+    assert.ok(scenes[index].includes(signature), signature);
+  assert.ok(scenes[0].includes('rig laptop'));
+  assert.ok(scenes.slice(1).every((scene) => !scene.includes('class="rig ')));
 });
 
-test('camera position and velocity match across the screen changes and chapter boundaries', () => {
-  const step = 1e-6;
-  for (const frame of frames)
-    for (let t = 0.5; t < chapters.length - 1; t += 0.5) {
-      const left = cameraAt(t - step, frame);
-      const mid = cameraAt(t, frame);
-      const right = cameraAt(t + step, { ...frame, top: frame.top + (t % 1 ? 54 : 0) });
-      for (const key of devices)
-        mid[key].forEach((value, k) => {
-          const incoming = (value - left[key][k]) / step;
-          const outgoing = (right[key][k] - value) / step;
-          assert.ok(Math.abs(incoming - outgoing) < 0.1, key + ' velocity at ' + t);
-        });
+test('every transition keeps a background in frame and shows at most one caption', () => {
+  for (let i = 0; i < chapters.length - 1; i++) {
+    for (let j = 0; j <= 200; j++) {
+      const pos = i + j / 200;
+      const visible = chapters.map((_, k) => passage(pos, k)).filter((v) => v.visible);
+      assert.ok(visible.length > 0 && visible.length <= 2);
+      assert.ok(visible.some((v) => v.alpha === 1));
+      assert.ok(visible.filter((v) => v.text > 0).length <= 1);
+      for (const view of visible)
+        for (const n of [view.incoming, view.outgoing, view.alpha, view.text]) assert.ok(n >= 0 && n <= 1);
     }
+    const atCenter = passage(i, i);
+    assert.deepEqual([atCenter.incoming, atCenter.outgoing, atCenter.text], [1, 0, 1]);
+    assert.equal(passage(i + 0.5, i).text, 0);
+    assert.equal(passage(i + 0.5, i + 1).text, 0);
+    // At the visibility cutoff, a newly visible set must be transparent
+    // and a departing one must already be covered in either direction.
+    assert.equal(passage(i + 0.11, i + 1).alpha, 0);
+    assert.equal(passage(i + 0.89, i + 1).alpha, 1);
+  }
+});
+test('direct navigation suppresses skipped captions in both directions', () => {
+  for (const flight of [
+    { from: 0, to: 5 },
+    { from: 5, to: 0 },
+  ]) {
+    for (let i = 1; i <= 4; i++) assert.equal(passage(i, i, flight).text, 0);
+    assert.equal(passage(flight.to, flight.to, flight).text, 1);
+    assert.equal(passage(flight.from, flight.from, flight).text, 1);
+  }
+});
+
+test('the projected ring closes and stays finite through the scan and camera orbit', () => {
+  for (const a of [-0.45, 0, 0.37, 1.4])
+    for (const b of [-0.8, 0.1, 0.6]) {
+      const first = ringPoint(0, 0, a, b);
+      let min = Infinity,
+        max = -Infinity;
+      for (let i = 0; i <= 200; i++) {
+        const t = (2 * Math.PI * i) / 200;
+        const p = ringPoint(t, t * 3, a, b);
+        assert.ok(p.every(Number.isFinite));
+        min = Math.min(min, p[2]);
+        max = Math.max(max, p[2]);
+        if (i === 200) p.forEach((v, k) => assert.ok(Math.abs(v - first[k]) < 1e-10));
+      }
+      assert.ok(max - min > 0.25);
+    }
+});
+test('terrain stays consistent when scrolling back through the summit', () => {
+  const peak = altitude(0.31, 0.38);
+  for (const x of [-1.65, -1, 1.4, 1.65]) assert.ok(altitude(x, 0.38) < peak * 0.5);
+  for (let i = 0; i <= 100; i++) {
+    const a = altitude(i * 0.033 - 1.65, i / 100);
+    assert.ok(Number.isFinite(a) && a >= 0);
+  }
+  assert.equal(altitude(0.31, 0.38), peak);
 });
 
 test('scroll smoothing reaches fractional targets, reverses and never overshoots at different refresh rates', () => {
-  for (const hz of [24, 60, 90, 120, 144]) {
+  for (const hz of [5, 12, 24, 60, 90, 120, 144]) {
     let state = { position: 0, velocity: 0 };
     for (const dest of [0.125, 0.55, 2.7, 5, 0.32, 0]) {
       for (let i = 0; i < hz * 4 && state.position !== dest; i++) {
@@ -233,25 +280,6 @@ test('scroll smoothing reaches fractional targets, reverses and never overshoots
     const rising = follow(0.2, 0, 1, 1 / hz);
     const falling = follow(rising.position, rising.velocity, 0, 1 / hz);
     assert.ok(falling.position < rising.position);
-  }
-});
-
-test('the two display layers change while hidden and skipped captions stay hidden in both directions', () => {
-  for (let i = 0; i < chapters.length - 1; i++) {
-    for (const p of [i + 0.48, i + 0.5, i + 0.52]) {
-      const { copy, screen, details } = exposure(p);
-      assert.deepEqual([copy, screen, details], [0, 0, 0]);
-    }
-  }
-  for (const flight of [
-    { from: 0, to: 5 },
-    { from: 5, to: 0 },
-  ]) {
-    for (let i = 1; i <= 4; i++) {
-      assert.equal(exposure(i, flight).copy, 0);
-      assert.equal(exposure(i, flight).details, 0);
-    }
-    assert.equal(exposure(flight.to, flight).copy, 1);
   }
 });
 
@@ -283,16 +311,13 @@ function corners([cx, cy, size, pitch, yaw, roll], lid) {
   return arr;
 }
 
-test('both device silhouettes stay in frame throughout every pass', () => {
+test('the opening phone and laptop both fit at the extremes of pointer parallax', () => {
   for (const frame of frames) {
-    for (let sample = 0; sample <= (chapters.length - 1) * 100; sample++) {
-      const t = sample / 100;
-      const { phone, laptop, lid } = cameraAt(t, frame);
-      const edges = [...corners(phone), ...corners(laptop, lid)];
-      assert.ok(
-        edges.every(([x, y]) => x >= 0 && x <= frame.width && y >= 0 && y <= frame.height),
-        frame.width + 'px, position ' + t,
-      );
-    }
+    const { phone, laptop } = heroPose(frame);
+    const edges = [...corners(phone), ...corners(laptop, 24)];
+    assert.ok(
+      edges.every(([x, y]) => x >= 0 && x <= frame.width && y >= 0 && y <= frame.height),
+      frame.width + 'px',
+    );
   }
 });
