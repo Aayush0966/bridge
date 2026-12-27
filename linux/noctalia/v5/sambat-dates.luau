@@ -136,38 +136,58 @@ local function civil_from_days(z)
 	return y, m, d
 end
 
-local function year_length(bs_year)
-	local total = 0
-	for _, v in BS_MONTHS[bs_year] do total += v end
-	return total
-end
-
 -- BS 2000-01-01 (1 Baisakh 2000) is AD 1943-04-14. Everything counts from there.
 local EPOCH_DAYS = days_from_civil(1943, 4, 14)
 local FIRST_YEAR = 2000
 local LAST_YEAR = 2090
 
+-- Prefix sums, built once at load: YEAR_START[y] is the day offset of
+-- 1 Baisakh y from the epoch, MONTH_START[y][m] the offset of month m
+-- within its year. Conversions are then O(1) lookups plus a short month
+-- scan. The previous version re-summed every year from 2000 on each call
+-- (~1000 table reads per conversion); the calendar panel converts ~42
+-- cells per render and blew Noctalia's per-callback CPU budget, so
+-- onOpen died and the panel opened black and empty.
+local YEAR_START = {}
+local MONTH_START = {}
+do
+	local offset = 0
+	for y = FIRST_YEAR, LAST_YEAR do
+		YEAR_START[y] = offset
+		local starts = {}
+		local within = 0
+		for m = 1, 12 do
+			starts[m] = within
+			within += BS_MONTHS[y][m]
+		end
+		MONTH_START[y] = starts
+		offset += within
+	end
+	YEAR_START[LAST_YEAR + 1] = offset
+end
+local TOTAL_DAYS = YEAR_START[LAST_YEAR + 1]
+
 -- AD -> BS. Returns bs_year, bs_month (1-12), bs_day, or nil when the date
 -- is outside the table (before BS 2000 or after BS 2090).
 local function ad_to_bs(y, m, d)
 	local days = days_from_civil(y, m, d) - EPOCH_DAYS
-	if days < 0 then return nil, nil, nil end
-	local bs_year = FIRST_YEAR
-	while true do
-		if bs_year > LAST_YEAR then return nil, nil, nil end
-		local len = year_length(bs_year)
-		if days < len then break end
-		days -= len
-		bs_year += 1
+	if days < 0 or days >= TOTAL_DAYS then return nil, nil, nil end
+	-- Estimate the year (BS years are 365/366 days), then adjust by at
+	-- most a step or two against the prefix sums.
+	local bs_year = FIRST_YEAR + math.floor(days / 365)
+	if bs_year > LAST_YEAR then bs_year = LAST_YEAR end
+	while days < YEAR_START[bs_year] do bs_year -= 1 end
+	while days >= YEAR_START[bs_year + 1] do bs_year += 1 end
+	local within = days - YEAR_START[bs_year]
+	local starts = MONTH_START[bs_year]
+	local bs_month = 12
+	for i = 1, 12 do
+		if within < starts[i] + BS_MONTHS[bs_year][i] then
+			bs_month = i
+			break
+		end
 	end
-	local bs_month = 1
-	while true do
-		local len = BS_MONTHS[bs_year][bs_month]
-		if days < len then break end
-		days -= len
-		bs_month += 1
-	end
-	return bs_year, bs_month, days + 1
+	return bs_year, bs_month, within - starts[bs_month] + 1
 end
 
 -- BS -> AD. Returns y, m, d, or nil when the date is outside the table.
@@ -175,14 +195,55 @@ local function bs_to_ad(bs_year, bs_month, bs_day)
 	if bs_year < FIRST_YEAR or bs_year > LAST_YEAR then return nil, nil, nil end
 	if bs_month < 1 or bs_month > 12 then return nil, nil, nil end
 	if bs_day < 1 or bs_day > BS_MONTHS[bs_year][bs_month] then return nil, nil, nil end
-	local days = 0
-	for y = FIRST_YEAR, bs_year - 1 do days += year_length(y) end
-	for i = 1, bs_month - 1 do days += BS_MONTHS[bs_year][i] end
-	days += bs_day - 1
+	local days = YEAR_START[bs_year] + MONTH_START[bs_year][bs_month] + bs_day - 1
 	return civil_from_days(EPOCH_DAYS + days)
 end
 
+-- A day number is independent of the active calendar, locale and DST.
+local function from_day(day, mode)
+	local y, m, d = civil_from_days(day)
+	if mode == "AD" then return y, m, d end
+	return ad_to_bs(y, m, d)
+end
+
+local function month_start(year, month, mode)
+	if mode == "AD" then return days_from_civil(year, month, 1) end
+	if not MONTH_START[year] then return nil end
+	return EPOCH_DAYS + YEAR_START[year] + MONTH_START[year][month]
+end
+
+local first_day, last_day = EPOCH_DAYS, EPOCH_DAYS + TOTAL_DAYS - 1
+local function month_range(year, month, mode)
+	local start = month_start(year, month, mode)
+	if not start then return nil end
+	local following = month_start(year + (if month == 12 then 1 else 0), month % 12 + 1, mode)
+	local finish = if following then following - 1 else last_day
+	if finish < first_day or start > last_day then return nil end
+	return start, finish
+end
+
+-- Keep the day of the month if possible. At a partial AD month or a
+-- shorter month stop at the closest supported day.
+local function shift(day, months, mode)
+	local y, m, d = from_day(day, mode)
+	local index = m - 1 + months
+	local start, finish = month_range(y + math.floor(index / 12), index % 12 + 1, mode)
+	if not start then return nil end
+	return math.clamp(start + d - 1, math.max(first_day, start), math.min(last_day, finish))
+end
+
+local function iso(day)
+	return string.format("%04d-%02d-%02d", civil_from_days(day))
+end
+
 return {
+	first_day = first_day,
+	last_day = last_day,
+	day_number = days_from_civil,
+	from_day = from_day,
+	month_range = month_range,
+	shift = shift,
+	iso = iso,
 	ad_to_bs = ad_to_bs,
 	bs_to_ad = bs_to_ad,
 	first_year = FIRST_YEAR,

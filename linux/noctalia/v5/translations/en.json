@@ -1,1 +1,10 @@
-{"settings.script.description":"Show the Nepali date in Latin letters (English) or in Devanagari (Nepali).","settings.script.english":"English (Latin)","settings.script.label":"Date script","settings.script.nepali":"Nepali (Devanagari)"}
+{
+  "settings.script.description": "Use Latin or Devanagari text and numbers.",
+  "settings.script.english": "English (Latin)",
+  "settings.script.label": "Date script",
+  "settings.script.nepali": "Nepali (Devanagari)",
+  "settings.calendar.label": "Bar calendar",
+  "settings.calendar.description": "Choose which date appears on the bar. Hover to see both.",
+  "settings.calendar.bs": "Bikram Sambat (BS)",
+  "settings.calendar.ad": "Gregorian (AD)"
+}
