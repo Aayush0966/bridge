@@ -14,26 +14,6 @@
   src: url(assets/CormorantGaramond_400Regular.woff) format('woff');
   font-display: swap;
 }
-@property --glint {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #097a8a;
-}
-@property --fog {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #103159;
-}
-@property --source {
-  syntax: '<percentage>';
-  inherits: true;
-  initial-value: 78%;
-}
-@property --origin {
-  syntax: '<percentage>';
-  inherits: true;
-  initial-value: 88%;
-}
 * {
   box-sizing: border-box;
 }
@@ -42,16 +22,13 @@
   --accent: #73f8ce;
   --pad: clamp(28px, 4.8vw, 110px);
   --edge: clamp(20px, 4vh, 50px);
-  --fog: #103159;
-  --glint: #097a8a;
-  --source: 78%;
-  --origin: 88%;
+
   --ink: #f6faff;
   --line: rgba(208, 226, 255, 0.19);
   background: #030612;
   color: var(--ink);
   font-family: DM, Arial, sans-serif;
-  scroll-snap-type: y mandatory;
+
   overscroll-behavior-y: none;
   scrollbar-width: none;
 }
@@ -66,6 +43,8 @@ p {
 }
 :root[data-scene='pair'] {
   --accent: #81dfff;
+}
+.atmosphere[data-sky='pair'] {
   --source: 26%;
   --origin: 21%;
   --fog: #102750;
@@ -73,6 +52,8 @@ p {
 }
 :root[data-scene='resume'] {
   --accent: #98d6ff;
+}
+.atmosphere[data-sky='resume'] {
   --source: 50%;
   --origin: 48%;
   --fog: #102540;
@@ -80,16 +61,18 @@ p {
 }
 :root[data-phase='offline'] {
   --accent: #ffbf80;
-  --fog: #452133;
-  --glint: #843e23;
 }
 :root[data-scene='read'] {
   --accent: #ffc09a;
+}
+.atmosphere[data-sky='read'] {
   --fog: #492544;
   --glint: #b64c60;
 }
 :root[data-scene='music'] {
   --accent: #dfbaff;
+}
+.atmosphere[data-sky='music'] {
   --source: 27%;
   --origin: 21%;
   --fog: #4e2071;
@@ -97,6 +80,8 @@ p {
 }
 :root[data-scene='edit'] {
   --accent: #98f7dc;
+}
+.atmosphere[data-sky='edit'] {
   --fog: #13374c;
   --glint: #26705d;
 }
@@ -150,9 +135,7 @@ input:focus-visible,
 }
 .stops > div {
   height: 100vh;
-  height: 100dvh;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
+  height: 100svh;
 }
 .atmosphere,
 .world,
@@ -165,11 +148,10 @@ input:focus-visible,
   pointer-events: none;
 }
 .atmosphere {
-  transition:
-    --glint 0.64s,
-    --fog 0.64s,
-    --source 0.9s,
-    --origin 0.9s;
+  --fog: #103159;
+  --glint: #097a8a;
+  --source: 78%;
+  --origin: 88%;
   background:
     radial-gradient(ellipse 55% 85% at var(--source) 53%, var(--fog), transparent 96%),
     radial-gradient(ellipse 25% 49% at var(--origin) -5%, var(--glint), transparent),
@@ -189,10 +171,6 @@ input:focus-visible,
     linear-gradient(0deg, #030511, transparent 55%, #02051155),
     url(assets/trail.webp) center/cover;
   opacity: 0;
-  transition: opacity 0.95s;
-}
-[data-scene='read'] .horizon {
-  opacity: 0.69;
 }
 .world {
   user-select: none;
@@ -441,9 +419,18 @@ footer {
   border-radius: 5px;
   transition: background 0.3s;
 }
-.progress button[aria-current='step']::before {
-  background: var(--accent);
+.progress button:first-child::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  width: 76%;
   height: 4px;
+  border-radius: 10px;
+  background: var(--accent);
+  transition: background-color 0.35s;
+  transform: translate3d(var(--cursor, 0%), 0, 0);
+  pointer-events: none;
+  z-index: 1;
 }
 .progress button:hover::before {
   background: white;
@@ -846,4 +833,35 @@ html:has(dialog[open]) {
   .status {
     font-size: 0.78rem;
   }
+}
+/* Native scroll is the timeline. Keep chapter stops for reduced motion. */
+.stops > div:last-child {
+  height: 100dvh;
+}
+:root[data-reduced='true'] {
+  scroll-snap-type: y mandatory;
+}
+[data-reduced='true'] .stops > div {
+  scroll-snap-align: start;
+}
+.brand svg {
+  transition: color 0.42s;
+}
+.atmosphere[data-sky='offline'] {
+  --source: 50%;
+  --origin: 48%;
+  --fog: #452133;
+  --glint: #843e23;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+[data-phase='offline'] .atmosphere[data-sky='offline'] {
+  opacity: 1;
+}
+.copy {
+  will-change: transform, opacity;
+}
+[data-transit] .copy,
+[data-transit] .copy * {
+  pointer-events: none;
 }

@@ -45,7 +45,7 @@ export function mountDevices() {
       <i class="volume"></i><i class="power"></i>
       <div class="bezel">
         <div class="glass">
-          <div class="display"></div>${systemBar}
+          <div class="display"></div><i class="sheen"></i>${systemBar}
           <div class="gesture"></div>
         </div>
       </div>
@@ -54,7 +54,7 @@ export function mountDevices() {
     <div class="lid">${shell(9)}
       <div class="bezel">
         <div class="glass">
-          <div class="display"></div>${desktopBar}
+          <div class="display"></div><i class="sheen"></i>${desktopBar}
         </div>
       </div>
     </div>
@@ -124,17 +124,6 @@ export function displayChapter(s) {
   const cargo = get('.cargo');
   cargo.className = 'cargo ' + s.id;
   cargo.innerHTML = parcel[s.id] || '';
-  if (!s.reduced) {
-    all('.display').forEach((el) =>
-      el.animate(
-        [
-          { opacity: 0, transform: 'translateY(18px)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 370, easing: 'ease-out' },
-      ),
-    );
-  }
 }
 export function refreshDisplays(s) {
   const { id, phase, track, progress } = s;
