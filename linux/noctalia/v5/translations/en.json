@@ -6,5 +6,11 @@
   "settings.calendar.label": "Bar calendar",
   "settings.calendar.description": "Choose which date appears on the bar. Hover to see both.",
   "settings.calendar.bs": "Bikram Sambat (BS)",
-  "settings.calendar.ad": "Gregorian (AD)"
+  "settings.calendar.ad": "Gregorian (AD)",
+  "settings.mirrorDark.label": "Mirror with phone screen off",
+  "settings.mirrorDark.description": "Keep the phone's own screen dark while mirroring.",
+  "settings.mirrorPin.label": "Pin phone screen",
+  "settings.mirrorPin.description": "Float the phone screen above every workspace.",
+  "settings.mirrorTile.label": "Tile phone screen",
+  "settings.mirrorTile.description": "Tile the phone screen like any other window."
 }

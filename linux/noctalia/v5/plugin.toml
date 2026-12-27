@@ -63,7 +63,28 @@ open_near_click = true
 id = "phone-panel"
 entry = "phone-panel.luau"
 width = 360
-height = 460
+height = 640
 placement = "attached"
 position = "auto"
 open_near_click = true
+
+  [[panel.setting]]
+  key = "mirrorDark"
+  type = "bool"
+  label_key = "settings.mirrorDark.label"
+  description_key = "settings.mirrorDark.description"
+  default = false
+
+  [[panel.setting]]
+  key = "mirrorPin"
+  type = "bool"
+  label_key = "settings.mirrorPin.label"
+  description_key = "settings.mirrorPin.description"
+  default = false
+
+  [[panel.setting]]
+  key = "mirrorTile"
+  type = "bool"
+  label_key = "settings.mirrorTile.label"
+  description_key = "settings.mirrorTile.description"
+  default = false

@@ -108,7 +108,12 @@ def cli(args):
                 d = s['drops']
                 incoming = d.get('in')
                 sending = d.get('out')
-                info = {key: s[key] for key in ('battery', 'online', 'input')}
+                info = {key: s.get(key) for key in ('battery', 'online', 'input')}
+                try:
+                    full = status()
+                    info['paired'], info['peer'] = full['paired'], full['peer']
+                except (OSError, SystemExit, KeyError):
+                    pass
                 if incoming and not d['accepted']:
                     info['activity'] = 'File waiting'
                 elif incoming or sending:
