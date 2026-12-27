@@ -1,4 +1,4 @@
-/* Six physical sets share a single fixed frame and chapter navigation. */
+/* Six physical sets share a single fixed frame and feature navigation. */
 .set {
   position: absolute;
   inset: 0;
@@ -116,7 +116,7 @@ footer {
 .qr {
   height: 100%;
   aspect-ratio: 1;
-  background: url(assets/pair.svg) center/cover;
+  background: url(../assets/pair.svg) center/cover;
   border: 5px solid #f7fffd;
   border-radius: 8%;
   position: relative;
@@ -611,7 +611,7 @@ footer {
 .trail {
   background:
     linear-gradient(35deg, #010516e8, transparent 67%),
-    url(assets/trail.webp) center/cover;
+    url(../assets/trail.webp) center/cover;
   flex: auto;
   border-radius: 0.024em;
   position: relative;
