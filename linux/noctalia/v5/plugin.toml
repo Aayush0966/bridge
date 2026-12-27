@@ -1,12 +1,12 @@
 id = "lowkeybuilds/bridge"
 name = "Bridge"
-version = "1.0.0"
-plugin_api = 24
+version = "1.1.0"
+plugin_api = 52
 author = "Lowkey Builds"
 license = "MIT"
 dependencies = []
 icon = "device-mobile"
-description = "Paired phone, battery, transfers and remote input status, plus today's Nepali date in the bar."
+description = "Paired phone, battery, transfers and remote input status, plus the Sambat AD and BS calendar and local events."
 tags = ["system"]
 
 [[widget]]
@@ -18,6 +18,37 @@ id = "sambat"
 entry = "sambat.luau"
 
   [[widget.setting]]
+  key = "script"
+  type = "select"
+  label_key = "settings.script.label"
+  description_key = "settings.script.description"
+  default = "english"
+  options = [
+    { value = "english", label_key = "settings.script.english" },
+    { value = "nepali", label_key = "settings.script.nepali" },
+  ]
+
+  [[widget.setting]]
+  key = "calendar"
+  type = "select"
+  label_key = "settings.calendar.label"
+  description_key = "settings.calendar.description"
+  default = "BS"
+  options = [
+    { value = "BS", label_key = "settings.calendar.bs" },
+    { value = "AD", label_key = "settings.calendar.ad" },
+  ]
+
+[[panel]]
+id = "calendar"
+entry = "calendar.luau"
+width = 532
+height = 680
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+  [[panel.setting]]
   key = "script"
   type = "select"
   label_key = "settings.script.label"
