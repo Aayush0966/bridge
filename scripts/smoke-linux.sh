@@ -30,3 +30,6 @@ with socket.socket(socket.AF_UNIX) as sock:
         print("PASS desktop pairing QR")
     print("PASS desktop IPC")
 PY
+if [[ ${BRIDGE_TEST_WINDOW:-0} == 1 ]]; then
+  timeout 45 /usr/bin/python3 tests/native/window.py
+fi

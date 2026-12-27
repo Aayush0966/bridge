@@ -190,4 +190,5 @@ class Window(Gtk.Application):
             ipc(self.client, cmd)
 
 
-Window().run(sys.argv)
+if __name__ == '__main__':
+    Window().run(sys.argv)
