@@ -41,3 +41,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi xvfb xauth dbus-x11
           cp linux/bridge out/bridge
           dbus-run-session -- xvfb-run -a env BRIDGE_TEST_WINDOW=1 bash scripts/smoke-linux.sh
+
+      - name: Pair an Android emulator and exchange files with Linux
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image="system-images;android-35;google_apis;x86_64"
+          sudo chown "$(id -u)" /dev/kvm
+          sdkmanager "$image" "emulator" >out/sdk.log
+          echo no | avdmanager create avd -n bridge_ci -k "$image" --force
+          emulator -avd bridge_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            -camera-back none -camera-front none -accel on -cores 2 -memory 2048 >out/emulator.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          timeout 110 adb wait-for-device || { tail -40 out/emulator.log; exit 1; }
+          for i in {1..100}; do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          adb shell input keyevent 82
+          bash tests/device/run.sh

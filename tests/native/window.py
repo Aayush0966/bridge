@@ -17,8 +17,8 @@ class Probe(app['Window']):
     def check(self):
         expression = """(() => {
             const button = document.querySelector('[data-go="invite"]');
-            if (!button) return 'starting';
             if (document.querySelector('#pair img')?.naturalWidth) return 'ok';
+            if (!button) return 'starting';
             if (typeof state !== 'undefined' && state.problem) return 'no-interface';
             if (!window.invited) {button.click(); window.invited=true;}
             return 'waiting';
@@ -28,6 +28,9 @@ class Probe(app['Window']):
 
     def done(self, web, result, *_):
         status = web.evaluate_javascript_finish(result).to_string()
+        if getattr(self, "previous", None) != status:
+            print("GTK probe", status, flush=True)
+            self.previous = status
         if status in ('ok', 'no-interface'):
             self.passed = True
             print('PASS WebKitGTK window', status)

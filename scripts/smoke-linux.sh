@@ -33,3 +33,6 @@ PY
 if [[ ${BRIDGE_TEST_WINDOW:-0} == 1 ]]; then
   timeout 45 /usr/bin/python3 tests/native/window.py
 fi
+if [[ ${BRIDGE_EMULATOR:-0} == 1 ]]; then
+  python3 -u tests/device/pair.py
+fi
