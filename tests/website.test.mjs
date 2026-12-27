@@ -191,21 +191,11 @@ const frames = [
   bottom: height * 0.91,
 }));
 
-test('the devices belong only to the opening shot', () => {
+test('the landing page is the single-file Air Mail build with direct downloads', () => {
   const text = readFileSync(new URL('../website/index.html', import.meta.url), 'utf8');
-  const scenes = text.split('<section class="set ').slice(1);
-  assert.equal(scenes.length, features.length);
-  for (const [index, signature] of [
-    'rig phone',
-    'class="gate"',
-    'class="terrain"',
-    'class="web-tab"',
-    'class="signal"',
-    'class="vista"',
-  ].entries())
-    assert.ok(scenes[index].includes(signature), signature);
-  assert.ok(scenes[0].includes('rig laptop'));
-  assert.ok(scenes.slice(1).every((scene) => !scene.includes('class="rig ')));
+  assert.match(text, /Bridge \u00b7 Air Mail/);
+  assert.match(text, /dl\.lowkeybuilds\.dev\/bridge\.apk/);
+  assert.match(text, /dl\.lowkeybuilds\.dev\/bridge-hyprland\.tar\.gz/);
 });
 
 test('every transition keeps a background in frame and shows at most one caption', () => {
@@ -433,9 +423,8 @@ test('individual rendering passes keep their drawing work bounded', () => {
 
 test('production entry and deployment point to the landing-page directory', () => {
   const html = readFileSync(new URL('../website/index.html', import.meta.url), 'utf8');
-  assert.match(html, /src="js\/main\.js"/);
-  assert.match(html, /href="styles\/base\.css"/);
-  assert.doesNotMatch(html, /Reduce motion|Story chapters|class="motion"/);
+  // Air Mail ships as one self-contained file: no external js/css entry points.
+  assert.doesNotMatch(html, /src="js\/main\.js"|href="styles\/base\.css"/);
   const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.equal(config.outputDirectory,'website');
   assert.ok(!config.rewrites);
