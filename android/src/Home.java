@@ -20,7 +20,7 @@ public final class Home extends Activity {
   private WebView web;
   private static final String ROOT = "file:///android_asset/";
   private final Handler main = new Handler(Looper.getMainLooper());
-  private boolean ready, resumed, force = true;
+  private boolean ready, resumed, quickDrop, force = true;
   private String pending = "";
   private final List<Uri> attachments = new ArrayList<>();
   private String shared = "";
@@ -38,6 +38,10 @@ public final class Home extends Activity {
                     h.view().put("shared", shared).put("attachments", attachments.size());
                 web.evaluateJavascript(
                     "render(JSON.parse(" + JSONObject.quote(state.toString()) + "))", null);
+                if (quickDrop) {
+                  quickDrop = false;
+                  web.evaluateJavascript("openDrop()", null);
+                }
                 force = false;
               }
             } catch (Exception ignored) {
@@ -152,6 +156,8 @@ public final class Home extends Activity {
   @Override
   protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
+    quickDrop = DropTile.ACTION.equals(i.getAction());
+    if (quickDrop) force = true;
     if (!Intent.ACTION_SEND.equals(i.getAction())
         && !Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) return;
     attachments.clear();
