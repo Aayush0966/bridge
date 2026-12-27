@@ -13,7 +13,7 @@ import {
   tracks,
 } from '../story/js/demo.js';
 import { heroPose, transferPoint } from '../story/js/geometry.js';
-import { tone } from '../story/js/devices.js';
+import { tabPose, signalPoint, archPoint, grade } from '../story/js/aurora.js';
 import { passage, follow } from '../story/js/camera.js';
 
 import { ringPoint } from '../story/js/portal.js';
@@ -124,13 +124,14 @@ test('the last photo keeps the chosen tone until restart', () => {
   act(s);
   assert.equal(s.phase, 'active');
   s.warmth = 72;
-  const edited = tone(s.warmth / 100);
-  assert.notEqual(edited, tone(0.5));
-  assert.notEqual(edited, tone(0.28));
+  const edited = grade(s.warmth);
+  assert.equal(grade(50).alpha, 0);
+  assert.ok(edited.alpha > 0);
+  assert.notEqual(edited.color, grade(28).color);
   act(s);
   assert.equal(s.phase, 'finished');
   assert.match(status(s), /72%/);
-  assert.equal(tone(s.warmth / 100), edited);
+  assert.deepEqual(grade(s.warmth), edited);
   assert.equal(action(s)[1], 'Restart story');
   resetDemo(s, 0);
   assert.equal(s.warmth, 50);
@@ -197,9 +198,9 @@ test('the devices belong only to the opening shot', () => {
     'rig phone',
     'class="gate"',
     'class="terrain"',
-    'class="book"',
-    'class="plinth"',
-    'class="scene-image"',
+    'class="web-tab"',
+    'class="signal"',
+    'class="vista"',
   ].entries())
     assert.ok(scenes[index].includes(signature), signature);
   assert.ok(scenes[0].includes('rig laptop'));
@@ -319,5 +320,44 @@ test('the opening phone and laptop both fit at the extremes of pointer parallax'
       edges.every(([x, y]) => x >= 0 && x <= frame.width && y >= 0 && y <= frame.height),
       frame.width + 'px',
     );
+  }
+});
+
+test('the tab passes into depth and arrives as one portrait page', () => {
+  const start = tabPose(0, 0, 0),
+    end = tabPose(1, 0, 0);
+  assert.ok(start.width > start.height && end.width < end.height);
+  assert.ok(tabPose(0.5, 0, 0).scale < start.scale);
+  assert.equal(end.spread, 0);
+  for (let i = 0; i <= 100; i++) {
+    for (const pose of [tabPose(i / 100, 0, 0), tabPose(0, i / 100, 0), tabPose(1, 0, i / 100)]) {
+      assert.ok(Object.values(pose).every(Number.isFinite));
+      assert.ok(pose.scale > 0 && pose.width > 0 && pose.height > 0);
+    }
+  }
+});
+test('the signal moves with audio energy and stays centered under the play button', () => {
+  for (const track of tracks.keys()) {
+    for (let i = 0; i <= 50; i++) {
+      const v = i / 50,
+        t = v * 8;
+      const [x, y] = signalPoint(0.5, v, t, 1, track);
+      assert.ok(Math.abs(x) + Math.abs(y) < 1e-9);
+      const idle = signalPoint(0.83, v, t, 0, track);
+      const active = signalPoint(0.83, v, t, 1, track);
+      assert.ok(active.every(Number.isFinite));
+      assert.ok(Math.abs(active[1]) >= Math.abs(idle[1]));
+    }
+  }
+});
+test('the Bridge arch meets the waterline on both sides as its strands move', () => {
+  for (let i = 0; i < 80; i++) {
+    const v = i / 80,
+      t = i * 0.25;
+    const a = archPoint(0, v, t),
+      b = archPoint(1, v, t);
+    assert.ok(Math.abs(a[1]) + Math.abs(b[1]) < 1e-8);
+    assert.ok(a[0] > 0 && b[0] < 0);
+    assert.ok(archPoint(0.5, v, t)[1] < -0.9);
   }
 });

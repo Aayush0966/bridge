@@ -1,5 +1,5 @@
 import { act, advanceDemo, chapters, startChapter, two, tracks, action, status, route } from './demo.js';
-import { icon, tone } from './devices.js';
+import { icon } from './devices.js';
 import { resize, renderScene } from './scene.js';
 import { follow } from './camera.js';
 import { clamp } from './geometry.js';
@@ -80,7 +80,7 @@ function setWarmth(value) {
   slider.value = edit.warmth;
   $('.temp strong').textContent = 'Warmth　' + edit.warmth + '%';
   $('.dial').style.setProperty('--warm', edit.warmth + '%');
-  $('.scene-image').style.filter = tone(edit.warmth / 100);
+  invalidate();
 }
 function refresh(s) {
   const i = s.chapter,
@@ -111,28 +111,27 @@ function refresh(s) {
       break;
     }
     case 'read':
-      $('.handoff p').textContent =
-        phase === 'done'
-          ? 'The journal is open on Android.'
-          : phase === 'playing'
-            ? 'Sending the link to Android…'
-            : 'Send the link to your phone to keep reading.';
+      $('.handoff p').textContent = {
+        idle: 'Send the page you’re reading on Linux straight to your Android browser.',
+        playing: 'Opening the link on Android…',
+        paused: 'Link paused. Resume when you’re ready.',
+        done: 'The trail journal is open on Android. Keep reading on your phone.',
+      }[phase];
       break;
     case 'music':
       $('.sound').dataset.playing = String(phase === 'playing');
       $('.play-song').innerHTML = icon(action(s)[0]);
       $('.play-song').setAttribute('aria-label', action(s)[1]);
       $('.player h2').textContent = tracks[s.track];
-      $('.label').style.backgroundImage = `url(assets/sleeve-${s.track}.webp)`;
       all('.songs button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === s.track)));
       $('.music-error').textContent = phase === 'error' ? status(s) : '';
       break;
     case 'edit':
-      $('.edit-title h2').textContent = phase === 'finished' ? 'summit.jpg' : 'One last edit.';
+      $('.edit-title h2').textContent = phase === 'finished' ? 'Full circle.' : 'One last edit.';
       $('.edit-title p').textContent =
         phase === 'finished'
-          ? 'From Android to Linux, edited with the same phone.'
-          : 'Use the phone as a trackpad to warm up the opening photo.';
+          ? 'You sent the photo to Linux, then edited it with the same phone.'
+          : 'Use your phone as a trackpad to adjust the warmth of the first photo.';
       slider.disabled = phase !== 'active';
       $('.stop').hidden = phase !== 'active';
       setWarmth(s.warmth);
@@ -225,7 +224,7 @@ $('.wave input').oninput = (e) => {
 };
 tracks.forEach((name, i) => {
   const button = document.createElement('button');
-  button.innerHTML = `<img src="assets/sleeve-${i}.webp" alt=""/>${name}<span>0:16</span>`;
+  button.innerHTML = `<img src="assets/sleeve-${i}.webp" alt=""/>${name}`;
   button.onclick = () => choose(i, true);
   $('.songs').append(button);
 });
@@ -363,11 +362,8 @@ function tick(now) {
   if ($('.hint').textContent !== hint) $('.hint').textContent = hint;
   $('.progress button').style.setProperty('--cursor', (position * 100) / 0.76 + '%');
   if (position === dest) flight = null;
-  const parallax = renderScene(position, states, dt, reduced, flight);
-  const animate =
-    s.phase === 'playing' ||
-    s.phase === 'scanning' ||
-    (!reduced && (dest !== position || current < 3 || parallax));
+  renderScene(position, states, dt, reduced, flight);
+  const animate = s.phase === 'playing' || s.phase === 'scanning' || !reduced;
   if (!frame && (animate || dirty)) frame = requestAnimationFrame(tick);
   else if (!frame) prev = 0;
 }
@@ -385,13 +381,10 @@ window.addEventListener('resize', () => {
   resize();
   readScroll();
 });
-window.addEventListener(
-  'pointermove',
-  (e) => {
-    if (!reduced && (current === 3 || current === 4) && e.pointerType !== 'touch') invalidate();
-  },
-  { passive: true },
-);
-root.addEventListener('pointerleave', invalidate);
+document.fonts.ready.then(() => {
+  resize();
+  invalidate();
+});
+if (reduced) window.addEventListener('load', invalidate);
 resize();
 routeNow();
