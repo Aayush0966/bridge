@@ -33,7 +33,7 @@ entry = "sambat.luau"
   type = "select"
   label_key = "settings.calendar.label"
   description_key = "settings.calendar.description"
-  default = "BS"
+  default = "AD"
   options = [
     { value = "BS", label_key = "settings.calendar.bs" },
     { value = "AD", label_key = "settings.calendar.ad" },

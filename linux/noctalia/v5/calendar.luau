@@ -517,7 +517,7 @@ function onOpen()
 	local dir = noctalia.pluginDataDir()
 	prefs = dir and dir .. "/sambat-view"
 	local saved = (prefs and noctalia.readFile(prefs)) or ""
-	mode = if saved:sub(1, 3) == "AD:" then "AD" else "BS"
+	mode = if saved:sub(1, 3) == "BS:" then "BS" else "AD"
 	theme = saved:match(":(%a+)$")
 	if theme ~= "dark" and theme ~= "light" then theme = "auto" end
 	today = currentDay()
