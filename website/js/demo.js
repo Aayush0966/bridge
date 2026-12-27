@@ -1,4 +1,4 @@
-export const chapters = [
+export const features = [
   ['drop', 'Bridge Drop', 'Send a screenshot to Linux'],
   ['pair', 'Pairing', 'Compare two device codes'],
   ['resume', 'File transfer', 'Recover an interrupted update'],
@@ -13,13 +13,13 @@ export function route(hash) {
   const legacy = { 'aurora/1': 'drop', 'aurora/2': 'resume', 'aurora/3': 'music' };
   return Math.max(
     0,
-    chapters.findIndex((c) => c.id === (legacy[name] || name)),
+    features.findIndex((c) => c.id === (legacy[name] || name)),
   );
 }
 export function resetDemo(state, index) {
   Object.assign(state, {
-    chapter: index,
-    id: chapters[index].id,
+    feature: index,
+    id: features[index].id,
     progress: 0,
     phase: 'idle',
     warmth: 50,
@@ -67,7 +67,7 @@ export function action(s) {
     return p === 'active'
       ? ['expand', 'View photo']
       : p === 'finished'
-        ? ['replay', 'Restart story']
+        ? ['replay', 'Restart preview']
         : ['touch', 'Enable trackpad'];
   if (p === 'paused') return ['play', 'Resume'];
   if (p === 'offline') return ['wifi', 'Reconnect & resume'];
@@ -121,7 +121,7 @@ export function status(s) {
   );
 }
 
-export function startChapter(i) {
+export function startFeature(i) {
   const s = {};
   resetDemo(s, i);
   if (s.id === 'resume') {

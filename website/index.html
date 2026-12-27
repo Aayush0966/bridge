@@ -8,14 +8,15 @@
     <title>Bridge — From Android to Linux</title>
     <meta
       name="description"
-      content="An interactive tour of Bridge for Android and Linux. Pair, move a photo, resume a file and control your laptop from your phone."
+      content="Bridge connects Android and Linux over Wi-Fi for file sharing, browser handoff and media control. Explore the interactive feature previews."
     />
     <link rel="icon" href="assets/bridge.svg" />
     <link rel="preload" href="assets/DMSans_700Bold.woff" as="font" type="font/woff" crossorigin />
-    <link rel="stylesheet" href="story.css" />
-    <link rel="stylesheet" href="devices.css" />
-    <link rel="stylesheet" href="chapters.css" />
-    <script type="module" src="js/story.js"></script>
+    <link rel="preload" href="assets/summit.webp" as="image" fetchpriority="high" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/devices.css" />
+    <link rel="stylesheet" href="styles/features.css" />
+    <script type="module" src="js/main.js"></script>
   </head>
   <body>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -97,7 +98,7 @@
           <div class="cargo drop"><div></div></div>
         </div>
         <div class="copy">
-          <div class="feature"><b>01</b> /　Bridge Drop</div>
+          <div class="feature">Android · Linux</div>
           <h1><span>Copy here.</span><em>Paste there.</em></h1>
           <p class="description">
             Share a screenshot from Android and paste it on your Linux laptop over Wi-Fi.
@@ -106,10 +107,10 @@
           <div class="status"></div>
         </div>
       </section>
-      <section class="set pairing" aria-label="Pairing" inert>
+      <section class="set pairing" aria-label="Pairing" hidden inert>
         <canvas class="gate" aria-hidden="true"></canvas>
         <div class="lock">
-          <div class="eyebrow">02　/　Pairing</div>
+          <div class="eyebrow">Pairing</div>
           <h2>Pair once.</h2>
           <div class="code">
             <div class="qr"><i></i></div>
@@ -142,11 +143,11 @@
           CachyOS<small>Waiting</small>
         </div>
       </section>
-      <section class="set crossing" aria-label="Resumable transfers" inert>
+      <section class="set crossing" aria-label="Resumable transfers" hidden inert>
         <div class="sun"></div>
         <canvas class="terrain" aria-hidden="true"></canvas>
         <div class="transfer">
-          <div class="eyebrow">03　/　File transfer</div>
+          <div class="eyebrow">File transfer</div>
           <div class="percent" aria-hidden="true"><b>50</b><span>%</span></div>
           <h2>Wi-Fi dropped.</h2>
           <p>Half the file is already on Android. Reconnect to send the rest.</p>
@@ -166,7 +167,7 @@
         </div>
       </section>
 
-      <section class="set relay" aria-label="Browser handoff" inert>
+      <section class="set relay" aria-label="Browser handoff" hidden inert>
         <canvas class="flight-lines" aria-hidden="true"></canvas>
         <div class="tab-space" aria-hidden="true">
           <div class="stack">
@@ -188,17 +189,17 @@
           </div>
         </div>
         <div class="handoff">
-          <div class="eyebrow">04　/　Browser handoff</div>
+          <div class="eyebrow">Browser handoff</div>
           <h2>Take the tab<br /><em>with you.</em></h2>
           <p>Send the page you’re reading on Linux straight to your Android browser.</p>
           <button class="primary pill"></button>
         </div>
       </section>
-      <section class="set sound" aria-label="Morphenium music remote" inert>
+      <section class="set sound" aria-label="Morphenium music remote" hidden inert>
         <canvas class="signal" aria-hidden="true"></canvas>
         <div class="player">
           <div class="track-info">
-            <div class="eyebrow">05　/　Morphenium</div>
+            <div class="eyebrow">Morphenium</div>
             <h2>Last Light</h2>
             <p>Control music on Linux from your phone.</p>
           </div>
@@ -238,12 +239,12 @@
           </div>
         </div>
       </section>
-      <section class="set studio" aria-label="Remote input" inert>
+      <section class="set studio" aria-label="Remote input" hidden inert>
         <canvas class="vista" aria-hidden="true"></canvas>
         <div class="finish">
           <div class="edit-title">
-            <div class="eyebrow">06　/　Remote input</div>
-            <h2>One last edit.</h2>
+            <div class="eyebrow">Remote input</div>
+            <h2>Edit from your phone.</h2>
             <p>Use the phone as a trackpad to warm up the opening photo.</p>
           </div>
           <div class="grading">
@@ -261,37 +262,36 @@
         <button class="brand" aria-label="Bridge, back to start">
           <svg aria-hidden="true"><use href="#arch" /></svg>Bridge
         </button>
-        <button class="chapters" aria-haspopup="dialog" aria-controls="contents">
-          Chapters<svg viewBox="0 0 28 16" aria-hidden="true">
+        <button class="feature-menu" aria-haspopup="dialog" aria-controls="contents">
+          Features<svg viewBox="0 0 28 16" aria-hidden="true">
             <path d="M1 3h26M1 13h26" stroke="currentColor" stroke-width="2" />
           </svg>
         </button>
       </header>
       <footer>
         <button class="explore">
-          <span class="mouse"></span><span class="hint">Scroll to explore</span>
+          <span class="mouse"></span><span class="hint">Explore features</span>
         </button>
-        <nav class="progress" aria-label="Chapter navigation"></nav>
+        <nav class="progress" aria-label="Feature navigation"></nav>
       </footer>
       <div class="sr-only" role="status" id="announce"></div>
-      <noscript>Enable JavaScript to try the interactive tour.</noscript>
+      <noscript>Enable JavaScript to try the interactive feature previews.</noscript>
     </main>
     <div class="stops" aria-hidden="true"></div>
-    <dialog id="contents" aria-labelledby="chapters-title">
+    <dialog id="contents" aria-labelledby="features-title">
       <div class="menu-title">
-        <h2 id="chapters-title">Chapters</h2>
+        <h2 id="features-title">Features</h2>
         <form method="dialog">
-          <button aria-label="Close chapters" autofocus>
+          <button aria-label="Close features" autofocus>
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path stroke="currentColor" stroke-width="2" d="M5 5l14 14M5 19 19 5" />
             </svg>
           </button>
         </form>
       </div>
-      <nav aria-label="Story chapters"></nav>
-      <button class="motion" aria-pressed="false"><span>Reduce motion</span><i></i></button>
+      <nav aria-label="Bridge features"></nav>
       <p>
-        This tour simulates the connection between Android and Linux. Files and controls stay in this tab.
+        Feature previews simulate the connection between Android and Linux. Files and controls stay in this tab.
       </p>
     </dialog>
   </body>

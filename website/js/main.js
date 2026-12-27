@@ -1,7 +1,8 @@
-import { act, advanceDemo, chapters, startChapter, two, tracks, action, status, route } from './demo.js';
+import { act, advanceDemo, features, startFeature, two, tracks, action, status, route } from './demo.js';
 import { icon } from './devices.js';
-import { resize, renderScene } from './scene.js';
-import { follow } from './camera.js';
+import { resize, renderScene, onSceneChange } from './scene.js';
+import { follow, positionAt } from './camera.js';
+import { needsFrame } from './render-budget.js';
 import { clamp } from './geometry.js';
 import * as player from './player.js';
 
@@ -11,46 +12,51 @@ const root = document.documentElement,
   menu = $('#contents'),
   stops = $('.stops');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-const last = chapters.length - 1;
+const last = features.length - 1;
 let reduced = preference.matches,
   current = -1;
 const sets = [...all('.set')],
-  states = chapters.map((_, i) => startChapter(i));
+  states = features.map((_, i) => startFeature(i));
 const announce = (message) => ($('#announce').textContent = message);
-let flight = null;
 let dest = 0,
   position = 0,
   velocity = 0,
   prev = 0,
   frame = 0,
-  dirty = true;
-const size = () => Math.max(1, stops.children[1].offsetTop);
+  dirty = true,
+  layoutDirty = true,
+  scrollDirty = true;
+let offsets = [];
 
-for (const [i, chapter] of chapters.entries()) {
+for (const [i, feature] of features.entries()) {
   stops.append(document.createElement('div'));
   $('.progress').insertAdjacentHTML(
     'beforeend',
-    `<button data-step="${i}" aria-label="${chapter.name}" title="${chapter.name}"></button>`,
+    `<button data-step="${i}" aria-label="${feature.name}" title="${feature.name}"></button>`,
   );
   $('#contents nav').insertAdjacentHTML(
     'beforeend',
-    `<button data-step="${i}"><b>${two(i + 1)}</b><span>${chapter.name}<small>${chapter.summary}</small></span></button>`,
+    `<button data-step="${i}"><span>${feature.name}<small>${feature.summary}</small></span></button>`,
   );
 }
-$('.progress').insertAdjacentHTML('beforeend', `<span><b></b> / ${two(chapters.length)}</span>`);
+$('.progress').insertAdjacentHTML('beforeend', `<span><b></b> / ${two(features.length)}</span>`);
 const music = states[4],
   edit = states[5],
   slider = $('.dial input');
 const buttons = sets.map((node) => node.querySelector('.primary'));
 const renderButton = (s) => {
-  const button = buttons[s.chapter];
+  const button = buttons[s.feature];
   if (!button) return;
   const [glyph, label] = action(s);
   button.innerHTML = icon(glyph) + '<span>' + label + '</span>';
   button.setAttribute('aria-disabled', String(s.phase === 'scanning'));
 };
+let progressKey;
 function showProgress(s) {
   const pct = Math.floor(s.progress * 100);
+  const key = s.id + ':' + s.phase + ':' + pct + ':' + Math.floor(s.progress * 128);
+  if (key === progressKey) return;
+  progressKey = key;
   if (s.id === 'drop') $('.status').textContent = status(s);
   if (s.id === 'resume') {
     $('.percent b').textContent = pct;
@@ -77,13 +83,13 @@ function updatePair(s) {
 }
 function setWarmth(value) {
   edit.warmth = Math.round(clamp(value / 100) * 100);
-  slider.value = edit.warmth;
+  if (Number(slider.value) !== edit.warmth) slider.value = edit.warmth;
   $('.temp strong').textContent = 'Warmth　' + edit.warmth + '%';
   $('.dial').style.setProperty('--warm', edit.warmth + '%');
   invalidate();
 }
 function refresh(s) {
-  const i = s.chapter,
+  const i = s.feature,
     phase = s.phase;
   sets[i].dataset.phase = phase;
   renderButton(s);
@@ -127,10 +133,10 @@ function refresh(s) {
       $('.music-error').textContent = phase === 'error' ? status(s) : '';
       break;
     case 'edit':
-      $('.edit-title h2').textContent = phase === 'finished' ? 'Full circle.' : 'One last edit.';
+      $('.edit-title h2').textContent = phase === 'finished' ? 'Photo adjusted.' : 'Edit from your phone.';
       $('.edit-title p').textContent =
         phase === 'finished'
-          ? 'You sent the photo to Linux, then edited it with the same phone.'
+          ? 'The photo is adjusted. Reset the preview or explore the other features.'
           : 'Use your phone as a trackpad to adjust the warmth of the first photo.';
       slider.disabled = phase !== 'active';
       $('.stop').hidden = phase !== 'active';
@@ -158,32 +164,31 @@ function activate(i) {
     else btn.removeAttribute('aria-current');
   });
   history.replaceState(null, '', '#' + states[i].id);
-  if (!flight || flight.to === i) announce(chapters[i].name + '. ' + chapters[i].summary);
+  announce(features[i].name + '. ' + features[i].summary);
+  if (i === 4) loadSleeves();
 }
-function jump(i, instant = false) {
-  // Suppress intermediate captions on a long chapter jump.
-  flight = Math.abs(position - i) > 1.25 ? { from: Math.round(position), to: i } : null;
-  dest = i;
-  window.scrollTo({ top: stops.children[i].offsetTop, behavior: 'instant' });
-  if (instant || reduced) {
-    position = i;
-    velocity = 0;
-    activate(i);
-  }
+function jump(i) {
+  // A feature link should arrive immediately, even from the opposite end.
+  if (layoutDirty || !offsets.length) measure();
+  i = Math.max(0, Math.min(last, i));
+  dest = position = i;
+  velocity = 0;
+  window.scrollTo({ top: offsets[i], behavior: 'auto' });
+  scrollDirty = false;
+  activate(i);
   invalidate();
 }
 function step(n) {
   return Math.max(0, Math.min(last, (n > 0 ? Math.floor(dest + 0.18) : Math.ceil(dest - 0.18)) + n));
 }
 function routeNow() {
-  jump(route(location.hash), true);
+  jump(route(location.hash));
 }
 function motion(value) {
   reduced = value;
   root.dataset.reduced = value;
-  $('.motion').setAttribute('aria-pressed', value);
-  if (value) jump(Math.round(dest), true);
-  invalidate();
+  if (value) jump(Math.round(dest));
+  else invalidate();
 }
 function play() {
   music.phase = 'playing';
@@ -209,6 +214,7 @@ function choose(n, autoplay) {
   }
   announce(status(music));
 }
+player.onChange(invalidate);
 player.onEnd(() => {
   if (music.phase !== 'playing') return;
   if (music.track === tracks.length - 1) pause();
@@ -224,10 +230,16 @@ $('.wave input').oninput = (e) => {
 };
 tracks.forEach((name, i) => {
   const button = document.createElement('button');
-  button.innerHTML = `<img src="assets/sleeve-${i}.webp" alt=""/>${name}`;
+  button.innerHTML = `<img data-src="assets/sleeve-${i}.webp" alt="" decoding="async" />${name}`;
   button.onclick = () => choose(i, true);
   $('.songs').append(button);
 });
+function loadSleeves() {
+  all('.songs img[data-src]').forEach((img) => {
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  });
+}
 slider.oninput = (e) => setWarmth(e.target.value);
 $('.stop').onclick = () => {
   setWarmth(50);
@@ -253,7 +265,7 @@ buttons.forEach((button, i) => {
     prev = 0;
     if (s.phase === 'finished') {
       states.forEach((state, n) => {
-        Object.assign(state, startChapter(n));
+        Object.assign(state, startFeature(n));
         refresh(state);
       });
       player.clearPlayer();
@@ -269,9 +281,10 @@ buttons.forEach((button, i) => {
 });
 $('.brand').onclick = () => jump(0);
 $('.explore').onclick = () => jump(dest >= last - 0.18 ? 0 : step(1));
-$('.chapters').onclick = () => {
+$('.feature-menu').onclick = () => {
   if (music.phase === 'playing') pause();
   menu.showModal();
+  stopFrame();
 };
 menu.onclose = () => {
   prev = 0;
@@ -291,7 +304,6 @@ all('[data-step]').forEach(
       jump(+button.dataset.step);
     }),
 );
-$('.motion').onclick = () => motion(!reduced);
 preference.onchange = (e) => motion(e.matches);
 window.addEventListener('keydown', (e) => {
   if (menu.open || e.altKey || e.metaKey || e.ctrlKey || e.defaultPrevented) return;
@@ -301,7 +313,7 @@ window.addEventListener('keydown', (e) => {
     buttons[5].focus({ preventScroll: true });
     return;
   }
-  if (e.target.matches('input')) return;
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
   const keys = {
     ArrowDown: 1,
     ArrowRight: 1,
@@ -317,40 +329,60 @@ window.addEventListener('keydown', (e) => {
     jump(step(keys[e.key]));
   }
 });
+function measure() {
+  offsets = [...stops.children].map((stop) => stop.offsetTop);
+  resize();
+  layoutDirty = false;
+  scrollDirty = true;
+}
 function readScroll() {
-  const raw = clamp(scrollY / (size() * last)) * last;
-  dest = Math.abs(raw - Math.round(raw)) < 0.006 ? Math.round(raw) : raw;
-  if (flight && flight.to !== dest) flight = null;
+  scrollDirty = true;
+  invalidate();
+}
+function requestLayout() {
+  layoutDirty = true;
   invalidate();
 }
 window.addEventListener('scroll', readScroll, { passive: true });
 window.addEventListener('hashchange', routeNow);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && music.phase === 'playing') pause();
+window.addEventListener('resize', requestLayout, { passive: true });
+function stopFrame() {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
   prev = 0;
-  invalidate();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (music.phase === 'playing') pause();
+    stopFrame();
+  } else requestLayout();
 });
 function invalidate() {
   dirty = true;
   if (!frame && !document.hidden && !menu.open) frame = requestAnimationFrame(tick);
 }
+let lastCursor;
 function tick(now) {
   frame = 0;
-  if (document.hidden || menu.open) return;
-  const dt = prev ? Math.min(0.4, (now - prev) / 1000) : 0;
-  if (!dirty && position === dest && prev && dt < 1 / 65) {
-    frame = requestAnimationFrame(tick);
+  if (document.hidden || menu.open) {
+    prev = 0;
     return;
   }
-  dirty = false;
+  // Treat idle time as idle, so resuming an interaction cannot jump ahead.
+  const dt = prev ? Math.min(0.12, (now - prev) / 1000) : 1 / 60;
   prev = now;
+  dirty = false;
+  if (layoutDirty) measure();
+  if (scrollDirty) {
+    dest = positionAt(scrollY, offsets);
+    scrollDirty = false;
+  }
   if (reduced) {
     position = Math.round(dest);
     velocity = 0;
   } else ({ position, velocity } = follow(position, velocity, dest, dt));
   activate(Math.round(position));
-  const s = states[current],
-    old = s.phase;
+  const s = states[current], old = s.phase;
   const skipAnimation = reduced && (s.id === 'read' || s.id === 'pair');
   advanceDemo(s, skipAnimation ? 2 : dt);
   if (old !== s.phase) {
@@ -358,33 +390,28 @@ function tick(now) {
     announce(status(s));
   }
   if (s.phase === 'playing' && s.id !== 'music') showProgress(s);
-  const hint = dest >= last - 0.18 ? 'Back to start' : dest <= 0.18 ? 'Scroll to explore' : 'Next chapter';
+  const hint = dest >= last - 0.18 ? 'Back to top' : dest <= 0.18 ? 'Explore features' : 'Next feature';
   if ($('.hint').textContent !== hint) $('.hint').textContent = hint;
-  $('.progress button').style.setProperty('--cursor', (position * 100) / 0.76 + '%');
-  if (position === dest) flight = null;
-  renderScene(position, states, dt, reduced, flight);
-  const animate = s.phase === 'playing' || s.phase === 'scanning' || !reduced;
-  if (!frame && (animate || dirty)) frame = requestAnimationFrame(tick);
-  else if (!frame) prev = 0;
+  const cursor = (position * 100) / 0.76 + '%';
+  if (lastCursor !== cursor) {
+    $('.progress button').style.setProperty('--cursor', cursor);
+    lastCursor = cursor;
+  }
+  const pointer = renderScene(position, states, dt, reduced, now);
+  const moving = !reduced && position !== dest;
+  const demo = s.phase === 'playing' || s.phase === 'scanning';
+  if (needsFrame({ moving, pointer, demo, dirty, hidden:document.hidden, menuOpen:menu.open })) {
+    if (!frame) frame = requestAnimationFrame(tick);
+  } else if (!frame) prev = 0;
 }
 history.scrollRestoration = 'manual';
 root.dataset.reduced = reduced;
-$('.motion').setAttribute('aria-pressed', reduced);
+onSceneChange(invalidate);
 states.forEach(refresh);
-const observer = new ResizeObserver(() => {
-  resize();
-  invalidate();
-});
+const observer = new ResizeObserver(requestLayout);
 observer.observe($('.stage'));
 observer.observe($('.copy'));
-window.addEventListener('resize', () => {
-  resize();
-  readScroll();
-});
-document.fonts.ready.then(() => {
-  resize();
-  invalidate();
-});
-if (reduced) window.addEventListener('load', invalidate);
-resize();
+document.fonts?.ready.then(requestLayout);
+window.addEventListener('load', requestLayout, { once:true });
+measure();
 routeNow();

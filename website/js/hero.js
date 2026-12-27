@@ -56,7 +56,7 @@ export function drawHero(frame, view, s, pose) {
   copy.style.opacity = view.text;
   copy.style.transform = `translateY(${-48 * (1 - view.text)}px)`;
   ctx.clearRect(0, 0, width, height);
-  stream(ctx, path, phase === 'paused' ? progress * 3 : time);
+  stream(ctx, path, phase === 'paused' ? progress * 3 : time, frame.lowDetail);
   const t = phase === 'idle' || reduced ? 0.488 + 0.02 * Math.sin(time * 0.61) : smooth(progress);
   const p = transferPoint(path, t);
   const scale =
