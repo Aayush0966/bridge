@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5b97fa"/><stop offset=".55" stop-color="#cddbff"/></linearGradient>
+<linearGradient id="grass" x2="0" y2="1"><stop stop-color="#a6da44"/><stop offset="1" stop-color="#4c9922"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h800v600H0z"/>
+<circle cx="482" cy="158" r="55" fill="#ffad32"/>
+<path fill="#fff7fc" d="M0 180q22-40 54-29 61-98 128 0 56-1 56 46H0zm625 70q-14-47 46-49 51-113 129-39v88"/>
+<path fill="#2361d4" d="M0 380 146 230q21-21 40 0l33 40 104-116q24-27 52 0L535 352l55-67q43-51 86 0L800 390v150H0z"/>
+<path fill="white" d="m259 226 64-72q24-27 52 0l89 110q-22 23-40 0l-45-45q-21 54-48 21l-27-31q-18 38-45 17"/>
+<path fill="#0a539e" d="m0 490 225-216 88 100 86-116 230 232z"/>
+<path d="M0 300q68-58 195 40 225 170 433 8 95-60 172-38v290H0z" fill="#08675b"/>
+<path d="M0 446q121-139 345-26T800 390v210H0z" fill="#36a25f"/>
+<path d="M0 556q209-78 451-124t349 34v134H0z" fill="url(#grass)"/>
+</svg>
