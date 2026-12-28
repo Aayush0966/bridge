@@ -37,23 +37,29 @@
         <div id="status">Starting</div>
         <button class="round" data-go="settings" aria-label="Settings" id="settings"></button>
       </header>
-      <section class="hero">
-        <div class="world" aria-hidden="true">
-          <canvas></canvas>
-          <span class="packet" hidden></span>
-          <div class="model">
-            <div class="rig laptop"></div>
-            <div class="rig phone"></div>
-          </div>
+      <div id="scroll">
+        <div class="page">
+          <section class="hero">
+            <div class="world" aria-hidden="true">
+              <canvas></canvas>
+              <span class="packet" hidden></span>
+              <div class="model">
+                <div class="rig laptop"></div>
+                <div class="rig phone"></div>
+              </div>
+            </div>
+            <div id="story"></div>
+            <div id="pair"></div>
+          </section>
+          <section id="activity" aria-label="Activity"></section>
+          <img id="mirror" hidden alt="Live view from phone" />
+          <section id="work"></section>
+          <section id="playback" aria-label="Playback"></section>
         </div>
-        <div id="story"></div>
-        <div id="pair"></div>
-      </section>
+      </div>
       <nav aria-label="Bridge features"></nav>
-      <img id="mirror" hidden alt="Live view from phone" />
-      <section id="work"></section>
-      <div id="toast" role="status"></div>
     </main>
+    <div id="toast" role="status"></div>
     <div id="backdrop" hidden>
       <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="title"></section>
     </div>

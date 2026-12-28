@@ -12,6 +12,8 @@ import android.media.*;
 import android.media.projection.*;
 import android.os.*;
 import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.OrientationEventListener;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.util.Comparator;
@@ -25,6 +27,8 @@ final class Capture {
   String mode;
   private AudioRecord mic;
   private Camera camera;
+  private OrientationEventListener orientation;
+  private volatile int deviceDegrees;
   private SurfaceTexture texture;
   private MediaProjection projection;
   private VirtualDisplay display;
@@ -110,7 +114,30 @@ final class Capture {
   private synchronized void camera() {
     if (ended) return;
     try {
-      camera = Camera.open();
+      Camera.CameraInfo info = new Camera.CameraInfo();
+      int id = 0;
+      for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
+        Camera.getCameraInfo(i, info);
+        if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
+          id = i;
+          break;
+        }
+      }
+      Camera.getCameraInfo(id, info);
+      camera = Camera.open(id);
+      boolean front = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT;
+      Display screen =
+          hub.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+      deviceDegrees = (360 - screen.getRotation() * 90) % 360;
+      // Physical orientation continues to work even with Android auto-rotate locked.
+      orientation =
+          new OrientationEventListener(hub) {
+            public void onOrientationChanged(int degrees) {
+              deviceDegrees = CameraFrames.quadrant(deviceDegrees, degrees);
+            }
+          };
+      boolean sensor = orientation.canDetectOrientation();
+      if (sensor) orientation.enable();
       Camera.Parameters p = camera.getParameters();
       Camera.Size size =
           p.getSupportedPreviewSizes().stream()
@@ -121,13 +148,18 @@ final class Capture {
       camera.setParameters(p);
       texture = new SurfaceTexture(0);
       camera.setPreviewTexture(texture);
+      CameraFrames frames = new CameraFrames(size.width, size.height);
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
       camera.setPreviewCallback(
           (pixels, c) -> {
             if (skip()) return;
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            new YuvImage(pixels, ImageFormat.NV21, size.width, size.height, null)
-                .compressToJpeg(new Rect(0, 0, size.width, size.height), 72, out);
-            frame(out, true);
+            int device = sensor ? deviceDegrees : (360 - screen.getRotation() * 90) % 360;
+            int angle = CameraFrames.rotation(info.orientation, device, front);
+            int w = angle % 180 == 0 ? size.width : size.height;
+            int h = angle % 180 == 0 ? size.height : size.width;
+            out.reset();
+            if (new YuvImage(frames.orient(pixels, angle), ImageFormat.NV21, w, h, null)
+                .compressToJpeg(new Rect(0, 0, w, h), 72, out)) frame(out, true);
           });
       camera.setErrorCallback((code, c) -> finish());
       camera.startPreview();
@@ -183,6 +215,7 @@ final class Capture {
       }
       mic.release();
     }
+    if (orientation != null) orientation.disable();
     if (camera != null) {
       camera.setPreviewCallback(null);
       camera.release();

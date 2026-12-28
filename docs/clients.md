@@ -26,7 +26,7 @@ Open **Bridge** from your app launcher, or run `~/.local/bin/bridge`. The instal
 2. Join the same trusted Wi-Fi network or connect the laptop to the phone's hotspot. Local access between devices must be allowed. No USB setup or debugging mode is needed.
 3. On Linux choose **Pair phone**. Tap **Scan code** in the Android app, grant camera access and scan the laptop's QR code. Invitations expire after three minutes.
 4. Confirm the six digits on both screens. Reject the request if the codes differ. Never share a screenshot of a live invitation.
-5. Open the sliders button on each device. Choose which capabilities to enable. To change phones, forget the pairing on both devices. Forgetting clears pending transfers and removes trust locally. It does not delete completed downloads.
+5. Open **Settings → Permissions**. File offers need individual approval. Other permissions are off until you enable them. Text and app alerts need approval on both devices. Playback, live sharing and temporary trackpad access are controlled on the laptop. To change phones, forget the pairing on both devices. Forgetting clears pending transfers and removes trust locally. It does not delete completed downloads.
 
 For an address change, Bridge can use Avahi on Linux with Android network service discovery. Without Avahi, use **Reconnect** on the phone and enter the laptop address displayed in its Bridge settings. Android can delay reconnection while asleep. Opening the app and tapping Reconnect retries immediately.
 
@@ -36,15 +36,15 @@ For an address change, Bridge can use Avahi on Linux with Android network servic
 | --- | --- |
 | Screenshot to desktop | Use Android's share sheet, select Bridge, then Send. Accept on Linux and press Copy image. Paste into an application that accepts images. |
 | Quick access | Edit Android Quick Settings and add **Bridge Drop**. Unlock and tap the tile to choose a file or folder. |
-| File or folder | Choose Send files, or drag local files onto the Linux window and confirm. Folders are packed as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Accept each offer. The sender can pause, resume or cancel. Nothing is installed or opened automatically. |
-| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. Keep enough room for temporary and final copies. |
-| Text or web page | Enable Text and links on both ends. Type or paste into Bridge, or share a URL from Android. Copy the result or open the link explicitly. Incoming text expires after two minutes, or immediately on disconnect. |
-| Music | Enable Media controls on Linux. Launch Morphenium or another MPRIS player. Use Music on the phone to seek, change volume or control playback where supported. |
-| Alerts | Enable App alerts at both ends. On the phone, grant notification listener access and save a comma-separated list of exact Android package IDs. Only package names are forwarded. |
-| Trackpad | Install `wlrctl` and optionally `wtype`. Allow trackpad in Remote on Linux, then open Trackpad on Android. Tap, drag to move, scroll with two fingers or send a line of text. Approval lasts five minutes. Close the window or run `bridge disarm` to stop immediately. |
-| Wireless microphone | Enable Live audio and video on Linux. On Android tap Remote → Microphone and grant recording permission. Select BridgeMicrophone in the calling app. Requires `pw-loopback` and `pw-cat`. |
-| Camera | With live streaming enabled, tap Camera on the phone. Linux shows a live preview. To expose it as a webcam, set `BRIDGE_CAMERA` to an existing, writable v4l2loopback device and install FFmpeg. Bridge does not load kernel modules. |
-| Screen mirror | Tap Mirror screen, choose the content in Android's consent dialog and keep the Linux window open. Secure Android surfaces may appear black. Tap Stop at either end. |
+| File or folder | Choose **Send files** or **Send folder**, or drag local files onto the Linux window and confirm. Folders are packed as ZIP files. Hidden entries are excluded and desktop symlinks are skipped. Accept each offer. The sender can pause, resume or cancel. Nothing is installed or opened automatically. |
+| Find downloads | Linux saves to `~/Downloads/Bridge`. Android uses the system Downloads collection under Bridge. Use **Show in folder** next to a received file on the laptop. Keep enough room for temporary and final copies. |
+| Text or web page | Enable **Text & links** on both ends. Bridge does not read the clipboard automatically. Type or paste into Bridge, or share a URL from Android. Copy the result or open the link explicitly. Incoming text expires after two minutes, or immediately on disconnect. |
+| Music | Enable **Playback** on Linux. Launch Morphenium or another MPRIS player. Use **Controls** on the phone to seek, change volume or control playback where supported. |
+| Alerts | Enable App alerts at both ends. On the phone, grant notification access and use **Choose apps** to select which apps can send alerts. Only package names are forwarded. |
+| Trackpad | Install `wlrctl` and optionally `wtype`. Enable **Settings → Permissions → Trackpad & keyboard** on Linux, then open **Controls → Trackpad & keyboard** on Android. Tap, drag to move, scroll with two fingers or send a line of text. Approval lasts five minutes. Close the window or run `bridge disarm` to stop immediately. |
+| Wireless microphone | Enable **Live sharing** on Linux. On Android tap **Controls → Mic** and grant recording permission. Select BridgeMicrophone in the calling app. Requires `pw-loopback` and `pw-cat`. |
+| Camera | With **Live sharing** enabled, tap **Controls → Camera** on the phone. The preview follows the phone’s orientation. To expose it as a webcam, set `BRIDGE_CAMERA` to an existing, writable v4l2loopback device and install FFmpeg. Bridge does not load kernel modules. |
+| Screen mirror | Tap **Controls → Screen**, choose the content in Android's consent dialog and keep the Linux window open. Secure Android surfaces may appear black. Tap Stop at either end. |
 | Ring | Tap Ring phone or Ring laptop. Android uses its ringtone. Linux uses libcanberra and a desktop notification. Device sound settings still apply. |
 
 ### Hyprland controls
