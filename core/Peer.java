@@ -27,9 +27,13 @@ final class Peer implements AutoCloseable {
     void event(JSONObject message, byte[] body) throws Exception;
 
     void disconnected();
+
+    default boolean clipboard(String value) {
+      return false;
+    }
   }
 
-  /** Pairing turns all of these on. Each device can still turn its own off. */
+  /** Known per-device settings. Preserve existing decisions on reconnect. */
   static final String[] CAPABILITIES = {
     "sharing", "music", "stream", "alerts", "auto", "clip", "debug", "pad"
   };
@@ -137,6 +141,10 @@ final class Peer implements AutoCloseable {
         json(
             "t",
             "caps",
+            "clipboard",
+            true,
+            "reports",
+            true,
             "stream",
             allowed("stream"),
             "sharing",
@@ -163,6 +171,8 @@ final class Peer implements AutoCloseable {
         name,
         "online",
         online,
+        "autoInput",
+        allowed("autoInput"),
         "paired",
         trusted(),
         "code",
@@ -292,7 +302,13 @@ final class Peer implements AutoCloseable {
         break;
       case "grant":
         String cap = cmd.optString("cap");
-        if (!trusted() || !java.util.Arrays.asList(CAPABILITIES).contains(cap)) return;
+        if (!trusted()
+            || !(java.util.Arrays.asList(CAPABILITIES).contains(cap)
+                || (!phone && cap.equals("autoInput")))) return;
+        if (cap.equals("autoInput") && !allowed("pad")) {
+          notice("Enable Trackpad & keyboard first");
+          return;
+        }
         config.put(cap, cmd.optBoolean("value"));
         Drops.save(trust, config);
         if (cap.equals("stream") && !allowed(cap)) {
@@ -301,30 +317,39 @@ final class Peer implements AutoCloseable {
         }
         capabilities();
         if (cap.equals("sharing") && !allowed(cap)) text = "";
-        if (cap.equals("pad") && !allowed(cap)) arm(false);
+        if (cap.equals("pad") && !allowed(cap)) {
+          config.put("autoInput", false);
+          Drops.save(trust, config);
+          arm(false);
+        }
         break;
       case "arm":
         if (phone) send(json("t", "arm", "value", cmd.optBoolean("value")));
         else arm(cmd.optBoolean("value"));
         break;
+      case "reportRequest":
+        if (!phone && online && remote.optBoolean("reports")) send(json("t", "reportRequest"));
+        break;
       case "share":
-        String s = cmd.optString("text").trim();
+        String s = cmd.optString("text");
         if (!online || !allowed("sharing")) {
           notice("Enable text sharing on both devices while connected");
           return;
         }
-        if (s.length() < 1 || s.length() > 4096) {
+        if (s.trim().isEmpty() || s.length() > 4096 || s.indexOf(0) >= 0) {
           notice("Choose 1 to 4,096 characters");
           return;
         }
-        send(json("t", "text", "text", s));
+        send(json("t", "text", "text", s, "clipboard", remote.optBoolean("clipboard")));
         break;
       case "clear":
         text = "";
         break;
       case "debug":
-      case "setup":
         if (!phone && theirs("debug")) send(json("t", op));
+        break;
+      case "setup":
+        if (!phone && online) send(json("t", op));
         break;
       case "tell":
         if (!phone && online)
@@ -342,7 +367,7 @@ final class Peer implements AutoCloseable {
         break;
       case "control":
         if (phone && online)
-          send(json("t", "control", "key", cmd.optString("key"), "value", cmd.optInt("value")));
+          send(json("t", "control", "key", cmd.optString("key"), "value", cmd.optInt("value", -1)));
         break;
       case "input":
         if (phone && online)
@@ -430,8 +455,20 @@ final class Peer implements AutoCloseable {
       case "caps":
         remote = h;
         break;
+      case "reportRequest":
+        if (phone) host.event(h, f.body);
+        return;
       case "text":
-        if (allowed("sharing") && h.optString("text").length() <= 4096) {
+        if (allowed("sharing")
+            && !h.optString("text").trim().isEmpty()
+            && h.optString("text").length() <= 4096
+            && h.optString("text").indexOf(0) < 0) {
+          if (h.optBoolean("clipboard") && host.clipboard(h.optString("text"))) {
+            text = "";
+            send(json("t", "delivered", "clipboard", true));
+            notice("Copied to clipboard");
+            return;
+          }
           text = h.optString("text");
           host.message(text.matches("https?://\\S+"));
           send(json("t", "delivered"));
@@ -450,7 +487,7 @@ final class Peer implements AutoCloseable {
         } else send(json("t", "blocked"));
         break;
       case "delivered":
-        notice("Text delivered");
+        notice(h.optBoolean("clipboard") ? "Copied to the other clipboard" : "Text delivered");
         return;
       case "blocked":
         notice("Enable text sharing on the receiving device");
@@ -489,7 +526,7 @@ final class Peer implements AutoCloseable {
         else if (!phone) notice("Turn on Wireless debugging on the phone");
         return;
       case "setup":
-        if (phone && allowed("debug")) host.event(h, f.body);
+        if (phone) host.event(h, f.body);
         return;
       case "tell":
         if (phone && allowed("sharing"))
@@ -521,12 +558,13 @@ final class Peer implements AutoCloseable {
   private void approve() throws Exception {
     if (pending == null || System.nanoTime() >= expires) throw new IOException("Expired");
     JSONObject next = json("key", candidate, "name", peerName);
-    for (String cap : CAPABILITIES) next.put(cap, true);
+    for (String cap : CAPABILITIES)
+      next.put(cap, !cap.equals("auto") && !cap.equals("clip") && !cap.equals("debug"));
     Drops.save(trust, next);
     config = next;
     if (!phone) {
       pending.send(json("t", "paired"));
-      host.attention("Paired with " + peerName, "Files, clipboard and controls are ready");
+      host.attention("Paired with " + peerName, "Ready to share files and use controls");
     }
     connected(pending);
   }

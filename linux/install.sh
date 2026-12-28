@@ -22,7 +22,10 @@ if [[ ! -e "$opened" ]]; then
       steps+=("ufw allow proto tcp from $net to any port 42831 comment Bridge")
     done
   elif systemctl is-active -q firewalld; then
-    steps+=('firewall-cmd --permanent --add-port=42831/tcp' 'firewall-cmd --reload')
+    for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10; do
+      steps+=("bridge-private-rule $net")
+    done
+    steps+=('firewall-cmd --reload')
   fi
 fi
 if ((${#steps[@]})); then
@@ -31,7 +34,12 @@ if ((${#steps[@]})); then
   ready=1
   for step in "${steps[@]}"; do
     # shellcheck disable=SC2086 # Each step is a fixed list of plain words.
-    sudo $step || { ready=0; echo "Not done: sudo $step" >&2; }
+    if [[ $step == bridge-private-rule* ]]; then
+      net=${step#* }
+      sudo firewall-cmd --permanent --add-rich-rule="rule family=ipv4 source address=$net port port=42831 protocol=tcp accept" || ready=0
+    else
+      sudo $step || { ready=0; echo "Not done: sudo $step" >&2; }
+    fi
   done
   if ((ready)); then mkdir -p -m 700 "$(dirname "$opened")"; touch "$opened"; fi
 fi
@@ -44,7 +52,7 @@ fi
 if [[ -d core ]]; then bash scripts/linux.sh; fi
 base="$HOME/.local/share/bridge"
 mkdir -p "$base" "$HOME/.local/bin" "$HOME/.config/systemd/user" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
-cp -r out/bridge.jar out/lib out/ui linux/quickshell linux/bridge{,-daemon} linux/phone.py "$base/"
+cp -r out/bridge.jar out/lib out/ui linux/quickshell linux/noctalia linux/bridge{,-daemon} linux/phone.py "$base/"
 chmod 755 "$base/bridge" "$base/bridge-daemon"
 ln -sfn "$base/bridge" "$HOME/.local/bin/bridge"
 cp out/ui/assets/bridge.svg "$HOME/.local/share/icons/hicolor/scalable/apps/"
@@ -79,3 +87,8 @@ systemctl --user daemon-reload
 systemctl --user reenable -q bridge.service
 systemctl --user restart bridge.service
 echo 'Open Bridge from your app launcher.'
+if command -v noctalia >/dev/null; then
+  bash "$base/noctalia/install.sh" 5
+elif command -v noctalia-shell >/dev/null; then
+  bash "$base/noctalia/install.sh" 4
+fi

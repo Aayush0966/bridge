@@ -39,6 +39,8 @@ with socket.socket(socket.AF_UNIX) as conn:
     try:
         wait(lambda s: s['online'])
         print('PASS paired with one approval, on the phone')
+        command('grant', cap='auto', value=True)
+        command('grant', cap='clip', value=True)
         wait(lambda s: s['note'] == 'Received smoke.txt')
         assert (inbox / 'smoke.txt').read_text() == 'Android to Linux'
         print('PASS Android file saved on Linux without a tap')
