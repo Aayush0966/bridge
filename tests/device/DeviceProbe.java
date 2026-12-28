@@ -2,8 +2,8 @@ package bridge;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import android.app.Instrumentation;
-import android.content.Intent;
+import android.app.*;
+import android.content.*;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.*;
@@ -33,6 +33,26 @@ public final class DeviceProbe extends Instrumentation {
       Thread.sleep(100);
     }
     throw new AssertionError(label);
+  }
+
+  private String clipboard() {
+    String[] text = {""};
+    runOnMainSync(
+        () -> {
+          ClipData clip =
+              getTargetContext().getSystemService(ClipboardManager.class).getPrimaryClip();
+          if (clip != null) text[0] = "" + clip.getItemAt(0).getText();
+        });
+    return text[0];
+  }
+
+  private Notification.Action notification(String label) {
+    for (android.service.notification.StatusBarNotification shown :
+        getTargetContext().getSystemService(NotificationManager.class).getActiveNotifications())
+      if (shown.getNotification().actions != null)
+        for (Notification.Action action : shown.getNotification().actions)
+          if (label.contentEquals(action.title)) return action;
+    return null;
   }
 
   private String js(String code) {
@@ -79,7 +99,7 @@ public final class DeviceProbe extends Instrumentation {
           () -> "true".equals(js("!!document.querySelector('[data-go=confirm]')")),
           "pairing challenge");
       js("document.querySelector('[data-go=confirm]').click()");
-      await(() -> hub.peer.online, "two-sided approval");
+      await(() -> hub.peer.online, "one approval, on the phone");
       await(
           () -> "true".equals(js("!!document.querySelector('[data-go=choose]')")),
           "Android connected state");
@@ -98,12 +118,17 @@ public final class DeviceProbe extends Instrumentation {
           "smoke.txt", () -> new ByteArrayInputStream("Android to Linux".getBytes(UTF_8)));
       await(() -> hub.peer.view().optString("note").equals("Sent smoke.txt"), "send Android file");
       await(
-          () -> "true".equals(js("!!document.querySelector('[data-go=accept]')")),
-          "incoming offer on Android");
-      js("document.querySelector('[data-go=accept]').click()");
-      await(
           () -> hub.peer.view().optString("note").equals("Received reply.txt"),
-          "publish to MediaStore");
+          "saved to MediaStore without a tap");
+      await(() -> clipboard().equals("copied on Linux"), "laptop clipboard on Android");
+      // Linux sends the next file once it sees this text, so ask-first is already on by then.
+      hub.peer.action(Wire.json("op", "grant", "cap", "auto", "value", false));
+      if (!hub.peer.clip("copied on Android")) throw new AssertionError("Android clipboard");
+      await(() -> notification("Accept") != null, "offer notification");
+      notification("Accept").actionIntent.send();
+      await(
+          () -> hub.peer.view().optString("note").equals("Received ask.txt"),
+          "accepted from the notification");
       result.putString("result", "BRIDGE_DEVICE_PASS");
       finish(-1, result);
     } catch (Throwable error) {

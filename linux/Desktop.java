@@ -34,7 +34,9 @@ public final class Desktop implements Peer.Host {
   private final ScheduledExecutorService timers = Executors.newScheduledThreadPool(4);
   private final Semaphore slots = new Semaphore(6);
   private final Devices devices;
+  private final Clipboard clipboard;
   private Process advert;
+  private volatile Process prompt;
   private volatile long lastAlert;
   private final Path ipc;
 
@@ -60,6 +62,7 @@ public final class Desktop implements Peer.Host {
     devices = new Devices(this);
     peer =
         new Peer(this, dir.toFile(), false, System.getenv().getOrDefault("BRIDGE_NAME", "CachyOS"));
+    clipboard = new Clipboard(peer::clip);
   }
 
   private static String localIp() throws Exception {
@@ -152,6 +155,18 @@ public final class Desktop implements Peer.Host {
     return qr;
   }
 
+  /** QR modules as rows of 0 and 1, for a terminal or the Bridge window to draw. */
+  private static JSONObject matrix(String text) throws Exception {
+    var code = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0);
+    List<String> rows = new ArrayList<>();
+    for (int y = 0; y < code.getHeight(); y++) {
+      var row = new StringBuilder();
+      for (int x = 0; x < code.getWidth(); x++) row.append(code.get(x, y) ? '1' : '0');
+      rows.add(row.toString());
+    }
+    return json("rows", new org.json.JSONArray(rows));
+  }
+
   static String pairingImage(String address, String pin, String ticket) throws Exception {
     String data = json("v", PROTOCOL, "pin", pin, "ticket", ticket, "host", address).toString();
     var matrix = new QRCodeWriter().encode(data, BarcodeFormat.QR_CODE, 380, 380);
@@ -171,6 +186,93 @@ public final class Desktop implements Peer.Host {
     workers.execute(() -> Devices.run("notify-send", "-a", "Bridge", "--", title, text));
   }
 
+  public void offer(JSONObject item) {
+    String id = item.optString("id");
+    ask(
+        "File from " + peer.setting("name"),
+        item.optString("name"),
+        choice -> {
+          switch (choice) {
+            case "accept", "reject" -> command(json("op", choice, "id", id));
+            case "default" -> detach(Path.of("bridge").toAbsolutePath().toString());
+            default -> {}
+          }
+        },
+        "default=Open Bridge",
+        "accept=Accept",
+        "reject=Decline");
+  }
+
+  public void message(boolean link) {
+    String text = peer.text();
+    boolean copied = peer.allowed("clip");
+    if (copied) clipboard.write(text);
+    List<String> actions = new ArrayList<>(List.of("default=Copy"));
+    if (!copied) actions.add("copy=Copy");
+    if (link) actions.add("open=Open link");
+    ask(
+        "From " + peer.setting("name"),
+        copied ? "Copied. Paste it anywhere." : link ? "Link" : "Text ready to copy",
+        choice -> {
+          // Expired or dismissed text is gone everywhere.
+          if (!text.equals(peer.text())) return;
+          if (choice.equals("open")) detach("xdg-open", text);
+          else if (!choice.isEmpty()) clipboard.write(text);
+        },
+        actions.toArray(String[]::new));
+  }
+
+  interface Choice {
+    void made(String action) throws Exception;
+  }
+
+  /** A notification with buttons. Desktops without them still show the text. */
+  private void ask(String title, String text, Choice choice, String... actions) {
+    workers.execute(
+        () -> {
+          List<String> cmd =
+              new ArrayList<>(List.of("notify-send", "-a", "Bridge", "-t", "60000"));
+          for (String action : actions) Collections.addAll(cmd, "-A", action);
+          Collections.addAll(cmd, "--", title, text);
+          try {
+            Process p =
+                new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            Process old = prompt;
+            prompt = p;
+            // Stop listening to an older prompt. Its transfer can still be handled in the window.
+            if (old != null) old.destroy();
+            if (!p.waitFor(5, TimeUnit.MINUTES)) {
+              p.destroy();
+              return;
+            }
+            String chosen = new String(p.getInputStream().readNBytes(64), UTF_8).strip();
+            if (p.exitValue() == 0) choice.made(chosen);
+            else if (prompt == p) attention(title, text);
+          } catch (Exception e) {
+            peer.notice("Could not complete that action");
+          }
+        });
+  }
+
+  /** Programs opened from here must outlive a restart of this service. */
+  private static void detach(String... command) {
+    List<String> cmd = new ArrayList<>(List.of("systemd-run", "--user", "--collect", "--quiet"));
+    Collections.addAll(cmd, command);
+    Devices.run(cmd.toArray(String[]::new));
+  }
+
+  private static String image(Path path) throws IOException {
+    String mime = Files.probeContentType(path);
+    return mime != null && List.of("image/png", "image/jpeg", "image/webp").contains(mime)
+        ? mime
+        : "";
+  }
+
+  private static boolean copyImage(Path path) throws IOException {
+    String mime = image(path);
+    return !mime.isEmpty() && Clipboard.store(mime, Files.newInputStream(path));
+  }
+
   public void disconnected() {
     devices.stop();
   }
@@ -188,7 +290,8 @@ public final class Desktop implements Peer.Host {
       Files.deleteIfExists(temp);
     }
     lastFile = path.toString();
-    attention("Saved to Bridge", name);
+    boolean copied = peer.allowed("clip") && copyImage(path);
+    attention(copied ? "Copied. Paste it anywhere." : "Saved to Bridge", name);
   }
 
   public void event(JSONObject msg, byte[] body) {
@@ -207,6 +310,7 @@ public final class Desktop implements Peer.Host {
           workers.execute(() -> Devices.run("canberra-gtk-play", "-i", "phone-incoming-call"));
         }
       }
+      case "clip" -> clipboard.write(new String(body, UTF_8));
       default -> devices.handle(msg, body);
     }
   }
@@ -282,11 +386,7 @@ public final class Desktop implements Peer.Host {
         peer.stage(f.getName(), () -> new FileInputStream(f));
       }
       case "image" -> {
-        Path path = Path.of(lastFile);
-        String mime = Files.probeContentType(path);
-        if (!List.of("image/png", "image/jpeg", "image/webp").contains(mime))
-          throw new IOException();
-        new ProcessBuilder("wl-copy", "--type", mime).redirectInput(path.toFile()).start();
+        if (!copyImage(Path.of(lastFile))) throw new IOException();
         peer.notice("Image copied");
       }
       case "stop" -> {
@@ -350,8 +450,13 @@ public final class Desktop implements Peer.Host {
           changed();
           continue;
         }
+        if (msg.optString("op").equals("encode")) {
+          c.write(ByteBuffer.wrap((matrix(msg.getString("text")) + "\n").getBytes(UTF_8)));
+          return;
+        }
         if (msg.optString("op").equals("status")) {
-          c.write(ByteBuffer.wrap((peer.view().toString() + "\n").getBytes(UTF_8)));
+          JSONObject view = peer.view().put("from", peer.address());
+          c.write(ByteBuffer.wrap((view.toString() + "\n").getBytes(UTF_8)));
           return;
         }
         try {
@@ -363,12 +468,7 @@ public final class Desktop implements Peer.Host {
     } catch (Exception ignored) {
     } finally {
       indicators.remove(c);
-      if (windows.remove(c) && windows.isEmpty()) {
-        try {
-          peer.action(json("op", "arm", "value", false));
-        } catch (Exception ignored) {
-        }
-      }
+      windows.remove(c);
     }
   }
 
@@ -402,6 +502,11 @@ public final class Desktop implements Peer.Host {
           100,
           TimeUnit.MILLISECONDS);
       timers.scheduleWithFixedDelay(devices::check, 1, 1, TimeUnit.SECONDS);
+      timers.scheduleWithFixedDelay(
+          () -> clipboard.follow(peer.allowed("clip") && peer.theirs("clip")),
+          1,
+          1,
+          TimeUnit.SECONDS);
       for (; ; ) {
         SocketChannel c = channel.accept();
         workers.execute(() -> ui(c));

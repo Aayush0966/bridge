@@ -4,6 +4,7 @@ import static bridge.Wire.json;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.*;
+import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.json.JSONObject;
@@ -33,10 +34,33 @@ final class Devices {
     this.desktop = desktop;
   }
 
+  /** The service can start before Hyprland or outlive it, so find the running session each time. */
+  static ProcessBuilder builder(String... command) {
+    ProcessBuilder b = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
+    String display = wayland(System.getenv("XDG_RUNTIME_DIR"), System.getenv("WAYLAND_DISPLAY"));
+    if (display != null) b.environment().put("WAYLAND_DISPLAY", display);
+    return b;
+  }
+
+  static String wayland(String runtime, String current) {
+    if (runtime == null) return current;
+    Path dir = Path.of(runtime);
+    if (current != null && Files.exists(dir.resolve(current))) return current;
+    try (var sockets = Files.newDirectoryStream(dir, "wayland-*[0-9]")) {
+      Path newest = null;
+      for (Path p : sockets)
+        if (newest == null
+            || Files.getLastModifiedTime(p).compareTo(Files.getLastModifiedTime(newest)) > 0)
+          newest = p;
+      return newest == null ? current : newest.getFileName().toString();
+    } catch (IOException e) {
+      return current;
+    }
+  }
+
   static String run(String... command) {
     try {
-      Process p =
-          new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+      Process p = builder(command).start();
       if (!p.waitFor(1500, TimeUnit.MILLISECONDS)) {
         p.destroyForcibly();
         return null;
