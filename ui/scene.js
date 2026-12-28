@@ -167,8 +167,12 @@ setInterval(clockFace, 30000);
 new ResizeObserver(() => {
   width = scene.clientWidth;
   height = scene.clientHeight;
-  if (!width || !height) return;
-  const density = Math.min(2, devicePixelRatio, Math.sqrt(740000 / (width * height)));
+  if (!width || !height) {
+    // Release the backing store while the control panel or camera replaces the scene.
+    canvas.width = canvas.height = 0;
+    return;
+  }
+  const density = Math.min(1.5, devicePixelRatio, Math.sqrt(480000 / (width * height)));
   canvas.width = Math.round(width * density);
   canvas.height = Math.round(height * density);
   ctx.setTransform(density, 0, 0, density, 0, 0);

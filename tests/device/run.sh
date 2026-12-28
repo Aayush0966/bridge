@@ -16,9 +16,23 @@ jar cf "$dir/code.jar" -C "$dir/classes" .
 "$tools/apksigner" verify "$dir/test.apk"
 if [[ ${1:-} == --compile-only ]]; then exit 0; fi
 [[ ${CI:-} == true && $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+# Android restricts clipboard reads to the focused app. Keep this disposable emulator awake.
+adb shell settings put system screen_off_timeout 300000
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
 adb install --no-incremental -g out/Bridge.apk
 adb install --no-incremental -t "$dir/test.apk"
+# Bridge asks for this once after pairing. The dialog would cover the page under test.
+adb shell dumpsys deviceidle whitelist +dev.lowkeybuilds.bridge
+export FAKE_CLIPBOARD="$PWD/out/clipboard"
+rm -rf "$FAKE_CLIPBOARD"
+mkdir -p "$FAKE_CLIPBOARD/bin"
+touch "$FAKE_CLIPBOARD"/{types,text,events}
+for name in wl-copy wl-paste; do install -m 755 tests/native/fake-clipboard.sh "$FAKE_CLIPBOARD/bin/$name"; done
+export PATH="$FAKE_CLIPBOARD/bin:$PATH"
 if ! BRIDGE_EMULATOR=1 bash scripts/smoke-linux.sh; then
+  cat "$FAKE_CLIPBOARD/calls" || true
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
   timeout 8 adb logcat -d -s AndroidRuntime:E System.err:W chromium:E | tail -80
   exit 1
 fi

@@ -21,6 +21,8 @@ const paths = {
   mic: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zm-4 6a7 7 0 0 0 14 0m-7 7v3',
   camera: 'M3 7h5l2-3h4l2 3h5v13H3zm13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   track: 'M3 5h18v14H3zM3 14h18m-9 0v5',
+  phone: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1m4 17h2',
+  apps: 'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z',
   volume: 'M3 9h4l5-4v14l-5-4H3zm12 0q3 3 0 6m3-9q6 6 0 12',
 };
 const glyph = (k) =>
@@ -84,7 +86,12 @@ let state = {},
   oldPair = '',
   oldActivity = '',
   oldPlayer = '',
-  lastOffer = '';
+  lastOffer = '',
+  apps = [],
+  opening = false,
+  offered = false,
+  waitingForPad = false,
+  privacy = false;
 $('#settings').innerHTML = glyph('gear') + '<span>Settings</span>';
 function toast(message) {
   $('#toast').textContent = message;
@@ -124,10 +131,10 @@ function story(s) {
     return heading(
       'Verify both devices',
       'Same <em>code?</em>',
-      'Compare the six digits with your ' + target + '. Only confirm if they match.',
-      (s.confirmed
-        ? '<small>Waiting for your ' + target + '…</small>'
-        : button('confirm', 'Codes match', 'primary')) + button('abort', 'Cancel'),
+      s.phone
+        ? 'Approve if your laptop shows the same six digits.'
+        : 'Approve on your phone if it shows the same six digits.',
+      (!s.phone ? '' : button('confirm', 'Approve', 'primary')) + button('abort', 'Cancel'),
     );
   if (s.qr)
     return heading(
@@ -206,7 +213,15 @@ function transfers(s) {
     html += slot(
       'Shared text',
       s.shared,
-      button('forward', 'Send', 'primary small') + button('dismiss', 'Dismiss', 'small'),
+      button('forward', 'Send to clipboard', 'primary small') +
+        button('dismiss', 'Dismiss', 'small'),
+    );
+  if (s.phone && s.reportRequested)
+    html += slot(
+      'Bridge logs requested',
+      'Only Bridge events and Android API version, no messages or system logs.',
+      button('sendReport', 'Send logs', 'primary small') +
+        button('dismissReport', 'Decline', 'small'),
     );
   if (s.text)
     html += slot(
@@ -263,19 +278,39 @@ function transfers(s) {
       s.file.split('/').pop(),
       'Received on this laptop',
       (/\.(png|jpe?g|webp)$/i.test(s.file) ? button('image', 'Copy image', 'small primary') : '') +
-        button('folder', 'Show in folder', 'small'),
+        button('folder', 'Show received file', 'small'),
     );
   }
   if (s.streaming)
     html =
       slot(
         'Live · ' +
-          ({ mic: 'Microphone', screen: 'Screen', camera: 'Camera' }[s.mode] || 'From Android'),
-        s.phone ? 'Sharing with ' + s.peer : 'Receiving from ' + s.peer,
+          ({
+            mic: 'Phone microphone',
+            screen: 'Screen',
+            camera: 'Rear camera',
+            front: 'Front camera',
+          }[s.mode] || 'From Android'),
+        s.mode === 'mic'
+          ? s.phone || s.micReady
+            ? 'Choose BridgeMicrophone in your laptop’s sound input settings'
+            : 'Starting PipeWire…'
+          : s.phone
+            ? 'Sharing with ' + s.peer
+            : 'Receiving from ' + s.peer,
         button('stop', 'Stop', 'danger small'),
       ) + html;
   return html;
 }
+function hasVolume(media) {
+  return (
+    media.volume != null &&
+    String(media.volume).trim() !== '' &&
+    Number.isFinite(Number(media.volume)) &&
+    Number(media.volume) >= 0
+  );
+}
+let holdVolume = 0;
 function player(s) {
   if (!s.paired || (s.phone && tab !== 'remote')) return '';
   const media = s.media || {};
@@ -284,7 +319,7 @@ function player(s) {
     const hint = !s.online
       ? 'Connect to your laptop to control playback.'
       : !s.remote?.music
-        ? 'Turn on Playback in laptop Settings → Permissions.'
+        ? 'Playback control is turned off on your laptop.'
         : 'Start a song or video on your laptop.';
     return (
       '<div class="hint">' +
@@ -312,9 +347,11 @@ function player(s) {
     ) +
     circle('next', 'Next', 'next') +
     '</div>' +
-    '<div class="line">' +
-    glyph('volume') +
-    '<input aria-label="Volume" id="volume" type="range"></div>' +
+    (hasVolume(media)
+      ? '<div class="line">' +
+        glyph('volume') +
+        '<input aria-label="Volume" id="volume" min="1" max="100" step="1" type="range"><output id="level"></output></div>'
+      : '') +
     (Number(media.duration) > 0 ? '<input aria-label="Seek" id="seek" type="range">' : '') +
     '</div>'
   );
@@ -333,7 +370,11 @@ function updatePlayer(s) {
     $('#seek').max = Math.max(1, Math.round(Number(m.duration) / 1e6));
     $('#seek').value = Math.round(Number(m.pos) / 1e6) || 0;
   }
-  if ($('#volume')) $('#volume').value = Math.round(Number(m.volume) * 100) || 0;
+  if ($('#volume') && performance.now() >= holdVolume) {
+    const level = Math.min(100, Math.round(Number(m.volume) * 100));
+    $('#volume').value = Math.max(1, level);
+    $('#level').textContent = level + '%';
+  }
   for (const slider of document.querySelectorAll('.player input')) paintSlider(slider);
 }
 function workspace(s) {
@@ -368,26 +409,28 @@ function workspace(s) {
       '<div class="grid">' +
       tile('choose', 'files', 'Send files', 'Photos & more') +
       tile('archive', 'folder', 'Send folder', 'Packed as a ZIP') +
-      tile('compose', 'text', 'Text or link', 'Type or paste') +
+      tile('sendClipboard', 'text', 'Send clipboard', 'Text or link') +
+      tile('compose', 'send', 'Write text', 'Send to clipboard') +
       tile('ring', 'bell', s.phone ? 'Ring laptop' : 'Ring phone', 'Play a sound') +
-      '</div>'
+      '</div>' +
+      (s.phone
+        ? ''
+        : '<div class="sectionTitle"><h2>Phone on this laptop</h2></div><div class="grid pair">' +
+          tile('mirror', 'phone', 'Phone screen', 'See and control all of it') +
+          tile('apps', 'apps', 'Phone apps', 'Each one in its own window') +
+          '</div>')
     );
-  const enabled = s.remote?.input;
   return (
     '<div class="sectionTitle"><h2>Controls</h2></div>' +
-    tile(
-      'pad',
-      'track',
-      'Trackpad & keyboard',
-      enabled ? 'Tap, scroll or type' : 'Allow in laptop Settings',
-    ) +
+    tile('pad', 'track', 'Trackpad & keyboard', 'Tap, scroll or type') +
     '<div class="sectionTitle"><h3>Share live</h3></div><div class="grid live">' +
-    tile('camera', 'camera', 'Camera', '') +
+    tile('camera', 'camera', 'Rear camera', '') +
+    tile('front', 'camera', 'Front camera', '') +
     tile('screen', 'remote', 'Screen', '') +
-    tile('mic', 'mic', 'Mic', '') +
+    tile('mic', 'mic', 'Phone mic', '') +
     '</div>' +
     (s.online && !s.remote?.stream
-      ? '<small class="guide">Turn on Live sharing in laptop Settings → Permissions.</small>'
+      ? '<small class="guide">Live sharing is turned off on your laptop.</small>'
       : '')
   );
 }
@@ -490,12 +533,21 @@ function render(s) {
   if (modal === 'settings') {
     for (const input of document.querySelectorAll('#sheet [data-cap]')) {
       input.checked = !!s[input.dataset.cap];
-      if (input.dataset.cap === 'input') input.disabled = !s.online;
     }
   }
   if (modal === 'pad' && !s.remote?.input) {
     closeSheet();
     toast('Trackpad access ended');
+  }
+  if (waitingForPad && s.remote?.input && modal !== 'pad') {
+    waitingForPad = false;
+    pad();
+  }
+  if (s.paired) offered = false;
+  // A new laptop shows its code at once. There is nothing else to do yet.
+  if (!s.phone && !s.offline && !s.paired && s.address && !s.qr && !s.code && !offered) {
+    offered = true;
+    post('invite');
   }
   if (s.note && s.noticeId !== noticeId) {
     toast(s.note);
@@ -534,6 +586,10 @@ function openSheet(mode, title, content) {
   $('#sheet button').focus({ preventScroll: true });
 }
 function closeSheet() {
+  if (modal === 'link') {
+    opening = false;
+    post('unlink');
+  }
   modal = '';
   $('main').inert = false;
   $('#backdrop').hidden = true;
@@ -576,89 +632,87 @@ function preferences(s) {
   const title = s.phone && s.paired ? '<h2>Settings</h2>' : '';
   let options = title + device;
   if (s.paired) {
+    if (s.phone) {
+      const count = s.apps?.split(/[,\s]+/).filter(Boolean).length || 0;
+      if (s.alerts)
+        options +=
+          '<div class="alertSetup">' +
+          (s.listener
+            ? button('chooseApps', 'App alerts on your laptop · ' + count, 'small')
+            : button('alertsSetup', 'Show app alerts on your laptop', 'small')) +
+          '</div>';
+    } else if (s.input)
+      options +=
+        '<div class="alertSetup">' + button('disarm', 'Stop the trackpad', 'small') + '</div>';
+
     const caps = [
       [
         'sharing',
         'Text & links',
-        'Send text or URLs by hand. Bridge never reads your clipboard automatically.',
+        'Sending text replaces the other clipboard. Links never open automatically.',
       ],
+      [
+        'auto',
+        'Save files without asking',
+        'Only from this paired device. Files never run automatically.',
+      ],
+      [
+        'clip',
+        'Shared clipboard',
+        s.phone
+          ? 'Allow laptop copies and the Send clipboard tile.'
+          : 'Automatically send new text copies to the phone. Enable on both devices.',
+      ],
+      ...(s.phone
+        ? [
+            [
+              'debug',
+              'Restore wireless debugging',
+              'Enable before linking to grant Bridge secure settings access over ADB. Allows wireless debugging to restart on request.',
+            ],
+          ]
+        : [
+            ['music', 'Playback control', ''],
+            ['stream', 'Live camera, screen and mic', ''],
+            [
+              'pad',
+              'Trackpad & keyboard',
+              'Allow requests approved on your phone. ' + esc(s.inputStatus || ''),
+            ],
+            [
+              'autoInput',
+              'Enable input on connect',
+              'Start a session when connected with Bridge open. Requires Trackpad & keyboard. Ends after five idle minutes, lock or window close.',
+            ],
+          ]),
+      ['alerts', 'App alerts', 'Only app names. Messages stay on your phone.'],
     ];
-    if (!s.phone)
-      caps.push(
-        [
-          'music',
-          'Playback',
-          'Let your phone see the track, play, pause, skip, seek and change volume.',
-        ],
-        [
-          'stream',
-          'Live sharing',
-          'Receive camera, microphone or screen streams you start on your phone.',
-        ],
-        [
-          'input',
-          'Trackpad & keyboard',
-          'Move, click and type from your phone for 5 minutes or until this window closes.',
-        ],
-      );
-    caps.push([
-      'alerts',
-      'App alerts',
-      s.phone
-        ? 'Send the names of selected apps when they notify you. Message content stays on your phone.'
-        : 'Show app names from phone notifications. Messages stay on your phone.',
-    ]);
     options +=
-      '<h3>Permissions</h3><div class="permissions">' +
+      '<details id="privacy"' +
+      (privacy ? ' open' : '') +
+      '><summary>Permissions</summary><div class="permissions">' +
       caps
         .map(
           ([key, name, detail]) =>
             '<label class="row"><span>' +
             name +
-            '<small>' +
-            detail +
-            '</small></span>' +
-            '<input type="checkbox" role="switch" data-cap="' +
+            (detail ? '<small>' + detail + '</small>' : '') +
+            '</span><input type="checkbox" role="switch" data-cap="' +
             key +
             '"' +
             (s[key] ? ' checked' : '') +
-            (key === 'input' && !s.online ? ' disabled' : '') +
             '></label>',
         )
         .join('') +
-      '</div>';
-    if (s.phone && s.alerts) {
-      const count = s.apps?.split(/[,\s]+/).filter(Boolean).length || 0;
+      '</div></details>';
+    if (s.online && (s.phone || s.remote?.reports))
       options +=
-        '<div class="alertSetup">' +
-        button(
-          'alertsSetup',
-          s.listener ? 'Notification access granted' : 'Grant notification access',
-          'small',
-        ) +
-        button('chooseApps', 'Choose apps · ' + count, 'small') +
-        '</div>';
-    }
-    options +=
-      '<small class="guide">Turn on Text & links or App alerts on both devices to use them.</small>';
-    if (s.phone)
-      options +=
-        '<h3>On your laptop</h3><div class="permissions">' +
-        [
-          ['music', 'Playback'],
-          ['input', 'Trackpad & keyboard'],
-          ['stream', 'Live sharing'],
-        ]
-          .map(
-            ([key, label]) =>
-              '<div class="row">' +
-              label +
-              '<small>' +
-              (!s.online ? 'Offline' : s.remote?.[key] ? 'Allowed' : 'Off') +
-              '</small></div>',
-          )
-          .join('') +
-        '</div><small class="guide">Change these in Bridge → Settings on your laptop.</small>';
+        '<h3>Diagnostics</h3><small class="guide">Up to 48 recent Bridge events and Android API version. Your phone approves every report.</small>' +
+        actions(
+          s.phone
+            ? button('sendReport', 'Send Bridge logs', 'small')
+            : button('reportRequest', 'Request phone logs', 'small'),
+        );
   } else
     options +=
       '<p>Connect both devices to the same Wi-Fi network. Open Bridge on the laptop to pair.</p>';
@@ -670,6 +724,104 @@ function preferences(s) {
     )
   );
 }
+function appRows(query) {
+  const found = apps.filter((app) => app.name.toLowerCase().includes(query.trim().toLowerCase()));
+  return found
+    .map(
+      (app) =>
+        '<button class="app" data-go="launch" data-package="' +
+        esc(app.package) +
+        '">' +
+        esc(app.name) +
+        '</button>',
+    )
+    .join('');
+}
+function showApps() {
+  const query = $('#find')?.value || '';
+  openSheet(
+    'apps',
+    'Phone apps',
+    apps.length
+      ? '<input type="text" id="find" aria-label="Find an app" placeholder="Find an app" value="' +
+          esc(query) +
+          '"><div class="apps">' +
+          appRows(query) +
+          '</div>'
+      : '<p>Reading the apps on your phone…</p>',
+  );
+  $('#find')?.focus({ preventScroll: true });
+}
+function drawCode(rows) {
+  const path = rows
+    .flatMap((row, y) =>
+      [...row].map((dot, x) => (dot === '1' ? 'M' + x + ' ' + y + 'h1v1h-1z' : '')),
+    )
+    .join('');
+  return (
+    '<svg class="qr" role="img" aria-label="Code for Wireless debugging" viewBox="0 0 ' +
+    rows.length +
+    ' ' +
+    rows.length +
+    '" shape-rendering="crispEdges"><path d="' +
+    path +
+    '"/></svg>'
+  );
+}
+function link(rows, problem) {
+  openSheet(
+    'link',
+    'Show your phone here',
+    problem
+      ? '<p role="alert">' + esc(problem) + '</p>' + actions(button('link', 'Try again', 'primary'))
+      : rows
+        ? '<div class="scan">' +
+          drawCode(rows) +
+          '<ol><li>Tap the <b>Bridge notification</b> on your phone.</li>' +
+          '<li>Open and turn on <b>Wireless debugging</b>.</li>' +
+          '<li>Tap <b>Pair device with QR code</b> and scan this.</li></ol></div>' +
+          '<small class="guide">Only needed once. Your phone opens here by itself afterwards.</small>'
+        : '<p>Getting your phone ready…</p>',
+  );
+}
+function startLink() {
+  link();
+  opening = true;
+  post('link');
+}
+// Answers from the laptop's phone tools, which can take a few seconds.
+function phoneResult(result) {
+  if (result.op === 'code') return modal === 'link' && link(result.rows);
+  opening = false;
+  if (result.setup) return startLink();
+  if (result.op === 'link') {
+    if (modal !== 'link') return;
+    if (!result.ok) return link(null, result.text);
+    closeSheet();
+    return wanted();
+  }
+  if (!result.ok) {
+    if (modal === 'apps' && !apps.length) closeSheet();
+    return toast(result.text || 'Could not reach the phone');
+  }
+  if (result.op === 'apps') {
+    apps = JSON.parse(result.text);
+    if (modal === 'apps') showApps();
+  }
+}
+function onPhone(op, fields, message) {
+  if (opening) return;
+  opening = true;
+  toast(message);
+  post(op, fields);
+}
+const openPhone = () => onPhone('mirror', {}, 'Opening your phone…');
+function openApps() {
+  showApps();
+  post('apps');
+}
+// What to continue with once the one-time setup is done.
+let wanted = openPhone;
 function settings() {
   if (state.phone && state.paired) return select('settings');
   openSheet('settings', 'Settings', preferences(state));
@@ -730,7 +882,9 @@ function paintSlider(input) {
   input.style.setProperty('--fill', percent + '%');
 }
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'find') $('.apps').innerHTML = appRows(e.target.value);
   if (e.target.type === 'range') paintSlider(e.target);
+  if (e.target.id === 'volume') $('#level').textContent = e.target.value + '%';
 });
 let dragging = false;
 document.addEventListener('pointerdown', (e) => {
@@ -742,11 +896,19 @@ for (const type of ['pointerup', 'pointercancel'])
   });
 document.addEventListener('change', (e) => {
   const cap = e.target.dataset.cap;
-  if (cap === 'input') post('arm', { value: e.target.checked });
-  else if (cap) post('grant', { cap, value: e.target.checked });
-  if (e.target.type === 'range')
+  if (cap) post('grant', { cap, value: e.target.checked });
+  if (e.target.type === 'range') {
+    if (e.target.id === 'volume') holdVolume = performance.now() + 450;
     post('control', { key: e.target.id, value: Math.round(e.target.value) });
+  }
 });
+document.addEventListener(
+  'toggle',
+  (e) => {
+    if (e.target.id === 'privacy') privacy = e.target.open;
+  },
+  true,
+);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') back();
 });
@@ -766,9 +928,13 @@ document.addEventListener('click', (e) => {
     [
       'ring',
       'compose',
+      'mirror',
+      'apps',
       'pad',
       'mic',
       'camera',
+      'front',
+      'sendClipboard',
       'screen',
       'previous',
       'next',
@@ -813,19 +979,28 @@ document.addEventListener('click', (e) => {
     case 'archive':
       closeSheet();
       return post(op);
+    case 'sendReport':
+    case 'reportRequest':
+      post(op);
+      toast(
+        op === 'sendReport' ? 'Sending Bridge diagnostics' : 'Approve the report on your phone',
+      );
+      return;
+    case 'sendClipboard':
     case 'compose':
       if (!state.sharing) {
         settings();
-        toast('Turn on Text & links under Permissions');
+        toast('Text & links is turned off');
         return;
       }
       if (state.remote && !state.remote.sharing)
         return toast('Turn on Text & links in Settings on the other device');
+      if (op === 'sendClipboard') return post(op);
       return openSheet(
         op,
         'Text or link',
         '<textarea aria-label="Text or link" placeholder="Paste here" maxlength="4096"></textarea>' +
-          actions(button('share', 'Send', 'primary', 'send')),
+          actions(button('share', 'Send to clipboard', 'primary', 'send')),
       );
     case 'share':
       if (!$('textarea').value.trim()) return toast('Enter text or a link first');
@@ -834,7 +1009,7 @@ document.addEventListener('click', (e) => {
     case 'forward':
       if (!state.online) return toast('Connect both devices first');
       if (!state.sharing) return settings();
-      if (!state.remote?.sharing) return toast('Turn on Text & links on your laptop');
+      if (!state.remote?.sharing) return toast('Text & links is turned off on your laptop');
       post('share', { text: state.shared });
       return;
     case 'copy':
@@ -853,13 +1028,33 @@ document.addEventListener('click', (e) => {
     case 'cancel':
       return post(op, { id: state.drops.out.id });
     case 'pad':
-      if (!state.remote?.input) return toast('Laptop Settings → Permissions → Trackpad & keyboard');
-      return pad();
+      if (state.remote?.input) return pad();
+      if (!state.remote?.pad) return toast('Trackpad is turned off on your laptop');
+      waitingForPad = true;
+      return post(op);
     case 'mic':
     case 'camera':
+    case 'front':
     case 'screen':
-      if (!state.remote?.stream) return toast('Laptop Settings → Permissions → Live sharing');
+      if (!state.remote?.stream) return toast('Live sharing is turned off on your laptop');
       break;
+    case 'mirror':
+      wanted = openPhone;
+      return openPhone();
+    case 'apps':
+      wanted = openApps;
+      return openApps();
+    case 'launch': {
+      const app = e.target.closest('[data-package]').dataset.package;
+      wanted = () => onPhone('app', { package: app }, 'Opening on this laptop…');
+      wanted();
+      return closeSheet();
+    }
+    case 'link':
+      return startLink();
+    case 'disarm':
+      closeSheet();
+      return post('arm', { value: false });
     case 'ring':
       toast('Ring requested');
       break;

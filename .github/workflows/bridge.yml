@@ -2,6 +2,8 @@ name: Bridge clients
 on:
   pull_request:
   workflow_dispatch:
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -39,7 +41,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi xvfb xauth dbus-x11
-          cp linux/bridge out/bridge
+          cp linux/bridge linux/phone.py out/
           dbus-run-session -- xvfb-run -a env BRIDGE_TEST_WINDOW=1 bash scripts/smoke-linux.sh
 
       - name: Pair an Android emulator and exchange files with Linux
@@ -77,3 +79,38 @@ jobs:
           timeout 10 adb shell input keyevent 82
           sleep 6
           timeout 180 bash tests/device/run.sh || { tail -35 out/emulator.log; exit 1; }
+
+  # Push a tag such as v0.2.0 to publish both clients. The same key signs every release, so
+  # updates install over the previous version and stay paired.
+  release:
+    if: github.ref_type == 'tag'
+    needs: clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and sign
+        env:
+          KEYSTORE: ${{ secrets.BRIDGE_KEYSTORE }}
+          BRIDGE_PASSWORD: ${{ secrets.BRIDGE_PASSWORD }}
+          BRIDGE_VERSION: ${{ github.ref_name }}
+        run: |
+          [[ -n "$KEYSTORE" && -n "$BRIDGE_PASSWORD" ]] || { echo "Add the signing secrets first. See docs/clients.md"; exit 1; }
+          export BRIDGE_KEYSTORE="$RUNNER_TEMP/bridge.p12"
+          (umask 077; base64 -d <<<"$KEYSTORE" >"$BRIDGE_KEYSTORE")
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash scripts/linux.sh
+          bash scripts/android.sh
+          bash scripts/package.sh
+          rm -f "$BRIDGE_KEYSTORE"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/Bridge.apk out/Bridge-Hyprland.tar.gz --verify-tag --generate-notes

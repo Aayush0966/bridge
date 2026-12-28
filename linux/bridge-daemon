@@ -10,4 +10,4 @@ if [[ ! -e "$state/laptop.p12" ]]; then
   keytool -genkeypair -keystore "$state/laptop.p12" -storetype PKCS12 -storepass:file "$state/pass" \
     -alias bridge -keyalg EC -groupname secp256r1 -dname CN=Bridge -validity 3650 -noprompt
 fi
-exec java -Xms8m -Xmx160m -XX:+UseSerialGC -Djava.awt.headless=true -cp 'bridge.jar:lib/*' bridge.Desktop "$state"
+exec java -Xms8m -Xmx80m -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Djava.awt.headless=true -cp 'bridge.jar:lib/*' bridge.Desktop "$state"

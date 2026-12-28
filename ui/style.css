@@ -457,6 +457,9 @@ h3 {
 .grid:not(.live) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.grid.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .tour {
   border-top: 1px solid var(--edge);
   padding-top: 16px;
@@ -882,6 +885,63 @@ input[type='text'] {
 textarea {
   min-height: 110px;
 }
+#sheet ol {
+  margin: 14px 0 4px;
+  padding-left: 22px;
+  color: var(--dim);
+  line-height: 1.5;
+}
+#sheet li + li {
+  margin-top: 8px;
+}
+#sheet li b {
+  color: var(--fg);
+  font-weight: 700;
+}
+.scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.scan ol {
+  flex: 1 1 220px;
+}
+.qr {
+  flex: none;
+  width: 232px;
+  height: 232px;
+  margin-top: 14px;
+  border-radius: 16px;
+  background: #fff;
+  color: #06121d;
+  fill: currentColor;
+}
+details {
+  margin-top: 18px;
+}
+summary {
+  color: var(--dim);
+  cursor: pointer;
+  padding: 8px 0;
+}
+.apps {
+  height: min(320px, 38vh);
+  margin: 12px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.apps button {
+  width: 100%;
+  justify-content: flex-start;
+  background: none;
+  border-color: transparent;
+  text-align: left;
+}
+.apps button:hover,
+.apps button:focus-visible {
+  background: #c3edff14;
+}
 #track {
   margin: 18px 0;
   min-height: 180px;
@@ -1294,4 +1354,12 @@ textarea {
   .world .lid .display {
     filter: none;
   }
+}
+.grid.live {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#level {
+  min-width: 4ch;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }

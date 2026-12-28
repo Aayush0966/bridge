@@ -10,7 +10,12 @@ dir=out/android
 rm -rf "$dir"
 mkdir -p "$dir"/{dex,classes}
 "$tools/aapt2" compile --dir android/res -o "$dir/res.zip"
-"$tools/aapt2" link --manifest android/AndroidManifest.xml -I "$api" -A out/ui -o "$dir/base.apk" "$dir/res.zip"
+# Updates need a version code at least as high as the installed one. Release tags such as v0.3.1 set it.
+version=${BRIDGE_VERSION:-0.2.0}
+version=${version#v}
+[[ "$version" =~ ^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]] || { echo "Use a version such as 0.3.1" >&2; exit 1; }
+code=$((BASH_REMATCH[1] * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+"$tools/aapt2" link --version-code "$code" --version-name "$version" --manifest android/AndroidManifest.xml -I "$api" -A out/ui -o "$dir/base.apk" "$dir/res.zip"
 javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$api:out/lib/zxing.jar" -d "$dir/classes" core/*.java android/src/*.java
 jar cf "$dir/app.jar" -C "$dir/classes" .
 "$tools/d8" --release --min-api 30 --lib "$api" --output "$dir/dex" "$dir/app.jar" out/lib/zxing.jar

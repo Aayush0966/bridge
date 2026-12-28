@@ -200,6 +200,11 @@ final class Drops {
         offers.size());
   }
 
+  /** The offer that still needs a decision, or nothing. */
+  String waiting() {
+    return accepted ? "" : id(incoming);
+  }
+
   void action(String op, String key) throws Exception {
     if (key.isEmpty()) return;
     if (key.equals(id(incoming)) && !verifying) {
@@ -351,9 +356,10 @@ final class Drops {
         forgetIn();
         incoming = json("name", name, "size", size, "id", key, "hash", digest);
         save(new File(root, "incoming"), incoming);
-        peer.host.attention("Incoming file", name);
+        if (!peer.allowed("auto")) peer.host.offer(incoming);
       } else if (size != incoming.getLong("size") || !digest.equals(incoming.getString("hash")))
         throw new IOException("Offer changed");
+      if (peer.allowed("auto")) accepted = true;
       if (accepted) begin();
     } else if (key.equals(id(incoming))) {
       if (t.equals("cancel") && !verifying) forgetIn();
