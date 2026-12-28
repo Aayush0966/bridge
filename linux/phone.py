@@ -284,12 +284,20 @@ class Phone:
         smooth = [a for a in ('--max-fps=60', '--video-bit-rate=6M')
                   if a.split('=')[0] in known]
         args = args + control + smooth + [a for a in optional if a.split('=')[0] in known]
+        # UHID is a relative, captured mouse: Android's pointer acceleration
+        # on top of raw counts makes it jumpy, so calm the phone pointer and
+        # scale SDL's relative motion down, centred so capture never warps.
+        self.adb('shell', 'settings', 'put', 'system', 'pointer_speed', '-2')
+        env = {**os.environ, 'SDL_MOUSE_RELATIVE_SPEED_SCALE': '0.65',
+               'SDL_MOUSE_RELATIVE_MODE_CENTER': '1',
+               'SDL_MOUSE_RELATIVE_WARP_MOTION': '1'}
         STATE.mkdir(parents=True, exist_ok=True)
         log = STATE / 'scrcpy.log'
         with log.open('w') as out:
             process = subprocess.Popen(
                 ['scrcpy', '--serial', self.target, '--window-title', title, *args],
-                stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+                stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True,
+                env=env)
 
         def opened():
             if process.poll() is not None:
