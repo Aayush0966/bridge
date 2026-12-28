@@ -15,7 +15,15 @@ import org.json.JSONObject;
 public class SessionTest {
   static class Sink implements Peer.Host {
     Map<String, byte[]> saved = new ConcurrentHashMap<>();
-    volatile int inputs;
+    volatile int inputs, requests;
+    volatile String copied;
+    volatile boolean acceptClipboard;
+
+    public boolean clipboard(String value) {
+      if (!acceptClipboard) return false;
+      copied = value;
+      return true;
+    }
 
     public void changed() {}
 
@@ -29,6 +37,7 @@ public class SessionTest {
 
     public void event(JSONObject h, byte[] b) {
       if (h.optString("t").equals("input")) inputs++;
+      if (h.optString("t").equals("reportRequest")) requests++;
     }
   }
 
@@ -151,6 +160,22 @@ public class SessionTest {
     laptop.action(json("op", "grant", "cap", "sharing", "value", true));
     phone.action(json("op", "share", "text", "नेपाल ⌒"));
     await(() -> laptop.view().optString("text").equals("नेपाल ⌒"), "unicode handoff");
+    desk.acceptClipboard = true;
+    phone.action(json("op", "share", "text", "  https://example.org/  "));
+    await(
+        () ->
+            "  https://example.org/  ".equals(desk.copied)
+                && laptop.view().optString("text").isEmpty(),
+        "direct clipboard without inbox or trimming");
+    laptop.action(json("op", "reportRequest"));
+    await(() -> mobile.requests == 1, "phone receives diagnostics prompt");
+    check(!transfer(laptop).has("in"), "no automatic report upload");
+    check(
+        Devices.percent("0,42") == 42
+            && Devices.percent("0.16") == 16
+            && Devices.percent("") == -1
+            && Devices.percent("NaN") == -1,
+        "unknown volume stays distinct from mute");
     phone.action(json("op", "input", "key", "click"));
     phone.send(json("t", "battery", "value", 75));
     await(() -> laptop.view().optInt("battery") == 75, "battery status");

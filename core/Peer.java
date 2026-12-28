@@ -21,6 +21,10 @@ final class Peer implements AutoCloseable {
     void event(JSONObject message, byte[] body) throws Exception;
 
     void disconnected();
+
+    default boolean clipboard(String value) {
+      return false;
+    }
   }
 
   final Host host;
@@ -52,6 +56,10 @@ final class Peer implements AutoCloseable {
 
   synchronized boolean trusted() {
     return config.has("key");
+  }
+
+  synchronized boolean remoteAllows(String cap) {
+    return remote.optBoolean(cap, false);
   }
 
   synchronized boolean allowed(String cap) {
@@ -93,6 +101,10 @@ final class Peer implements AutoCloseable {
         json(
             "t",
             "caps",
+            "clipboard",
+            true,
+            "reports",
+            true,
             "stream",
             allowed("stream"),
             "sharing",
@@ -113,6 +125,8 @@ final class Peer implements AutoCloseable {
         name,
         "online",
         online,
+        "autoInput",
+        allowed("autoInput"),
         "paired",
         trusted(),
         "code",
@@ -232,7 +246,9 @@ final class Peer implements AutoCloseable {
         break;
       case "grant":
         String cap = cmd.optString("cap");
-        if (!trusted() || !cap.matches("music|sharing|alerts|stream")) return;
+        if (!trusted()
+            || !(cap.matches("music|sharing|alerts|stream") || (!phone && cap.equals("autoInput"))))
+          return;
         config.put(cap, cmd.optBoolean("value"));
         Drops.save(trust, config);
         if (cap.equals("stream") && !allowed(cap)) {
@@ -247,17 +263,20 @@ final class Peer implements AutoCloseable {
             !phone && online && cmd.optBoolean("value") ? System.nanoTime() + 300_000_000_000L : 0;
         capabilities();
         break;
+      case "reportRequest":
+        if (!phone && online && remote.optBoolean("reports")) send(json("t", "reportRequest"));
+        break;
       case "share":
-        String s = cmd.optString("text").trim();
+        String s = cmd.optString("text");
         if (!online || !allowed("sharing")) {
           notice("Enable text sharing on both devices while connected");
           return;
         }
-        if (s.length() < 1 || s.length() > 4096) {
+        if (s.trim().isEmpty() || s.length() > 4096 || s.indexOf(0) >= 0) {
           notice("Choose 1 to 4,096 characters");
           return;
         }
-        send(json("t", "text", "text", s));
+        send(json("t", "text", "text", s, "clipboard", remote.optBoolean("clipboard")));
         break;
       case "clear":
         text = "";
@@ -267,7 +286,7 @@ final class Peer implements AutoCloseable {
         break;
       case "control":
         if (phone && online)
-          send(json("t", "control", "key", cmd.optString("key"), "value", cmd.optInt("value")));
+          send(json("t", "control", "key", cmd.optString("key"), "value", cmd.optInt("value", -1)));
         break;
       case "input":
         if (phone && online)
@@ -344,8 +363,20 @@ final class Peer implements AutoCloseable {
       case "caps":
         remote = h;
         break;
+      case "reportRequest":
+        if (phone) host.event(h, f.body);
+        return;
       case "text":
-        if (allowed("sharing") && h.optString("text").length() <= 4096) {
+        if (allowed("sharing")
+            && !h.optString("text").trim().isEmpty()
+            && h.optString("text").length() <= 4096
+            && h.optString("text").indexOf(0) < 0) {
+          if (h.optBoolean("clipboard") && host.clipboard(h.optString("text"))) {
+            text = "";
+            send(json("t", "delivered", "clipboard", true));
+            notice("Copied to clipboard");
+            return;
+          }
           text = h.optString("text");
           host.attention("Bridge", "Text ready to copy");
           send(json("t", "delivered"));
@@ -364,7 +395,7 @@ final class Peer implements AutoCloseable {
         } else send(json("t", "blocked"));
         break;
       case "delivered":
-        notice("Text delivered");
+        notice(h.optBoolean("clipboard") ? "Copied to the other clipboard" : "Text delivered");
         return;
       case "blocked":
         notice("Enable text sharing on the receiving device");

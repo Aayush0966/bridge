@@ -13,30 +13,117 @@ final class Devices {
   private final Desktop desktop;
 
   private static ThreadPoolExecutor executor(int capacity) {
-    return new ThreadPoolExecutor(
-        1,
-        1,
-        0,
-        TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(capacity),
-        new ThreadPoolExecutor.DiscardOldestPolicy());
+    ThreadPoolExecutor pool =
+        new ThreadPoolExecutor(
+            1,
+            1,
+            15,
+            TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(capacity),
+            new ThreadPoolExecutor.DiscardOldestPolicy());
+    pool.allowCoreThreadTimeOut(true);
+    return pool;
   }
 
   private final ExecutorService controls = executor(16),
-      sound = executor(12),
-      picture = executor(2);
+      music = executor(6),
+      sound = executor(6),
+      picture = executor(1);
   private volatile Process loop, audio, webcam;
   private volatile long last, unlockedUntil;
   private volatile int gen;
+  private volatile String source = "";
+  private volatile boolean micReady;
+  private volatile String wayland = System.getenv("WAYLAND_DISPLAY");
+  private volatile String session = System.getenv().getOrDefault("XDG_SESSION_ID", "auto");
+
+  String source() {
+    return source;
+  }
+
+  boolean micReady() {
+    return micReady;
+  }
+
+  // The service may have started before the graphical session.
+  void session(JSONObject msg) {
+    String socket = msg.optString("display");
+    if (socket.matches("wayland-[0-9]+")) wayland = socket;
+    String id = msg.optString("session");
+    if (id.matches("[a-zA-Z0-9]{1,32}")) session = id;
+  }
+
+  static boolean installed(String binary) {
+    for (String dir : System.getenv().getOrDefault("PATH", "").split(":"))
+      if (new File(dir, binary).canExecute()) return true;
+    return false;
+  }
+
+  private ProcessBuilder local(String... cmd) {
+    ProcessBuilder pb = new ProcessBuilder(cmd);
+    if (wayland != null) pb.environment().put("WAYLAND_DISPLAY", wayland);
+    return pb;
+  }
+
+  boolean copy(String value) {
+    try {
+      Process p =
+          local("wl-copy", "--type", "text/plain;charset=utf-8")
+              .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+              .redirectError(ProcessBuilder.Redirect.DISCARD)
+              .start();
+      try (OutputStream in = p.getOutputStream()) {
+        in.write(value.getBytes(UTF_8));
+      }
+      if (p.waitFor(800, TimeUnit.MILLISECONDS)) return p.exitValue() == 0;
+      p.destroyForcibly();
+    } catch (Exception ignored) {
+    }
+    return false;
+  }
+
+  private boolean unlocked() {
+    return "no".equals(run("loginctl", "show-session", session, "-p", "LockedHint", "--value"))
+        && "yes".equals(run("loginctl", "show-session", session, "-p", "Active", "--value"));
+  }
+
+  String inputStatus() {
+    if (wayland == null || wayland.isBlank()) return "Open Bridge inside your Wayland session";
+    if (!installed("wlrctl") && !installed("wtype"))
+      return "Install wlrctl for pointer and wtype for keyboard";
+    if (!installed("wlrctl")) return "Keyboard only · install wlrctl for pointer";
+    if (!installed("wtype")) return "Pointer only · install wtype for keyboard";
+    return "Wayland helpers installed";
+  }
+
+  boolean prepareInput() {
+    if (wayland == null || wayland.isBlank() || (!installed("wlrctl") && !installed("wtype"))) {
+      desktop.fail(inputStatus());
+      return false;
+    }
+    if (!unlocked()) {
+      desktop.fail("Unlock the active desktop session and check loginctl");
+      return false;
+    }
+    unlockedUntil = System.nanoTime() + 2000000000L;
+    return true;
+  }
+
+  private String waylandRun(String... command) {
+    return run(local(command));
+  }
 
   Devices(Desktop desktop) {
     this.desktop = desktop;
   }
 
   static String run(String... command) {
+    return run(new ProcessBuilder(command));
+  }
+
+  private static String run(ProcessBuilder builder) {
     try {
-      Process p =
-          new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+      Process p = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();
       if (!p.waitFor(1500, TimeUnit.MILLISECONDS)) {
         p.destroyForcibly();
         return null;
@@ -55,6 +142,15 @@ final class Devices {
     return run(c.toArray(String[]::new));
   }
 
+  static int percent(String raw) {
+    try {
+      double v = Double.parseDouble(raw.replace(',', '.'));
+      if (Double.isFinite(v) && v >= 0) return (int) Math.round(Math.min(1, v) * 100);
+    } catch (NumberFormatException ignored) {
+    }
+    return -1;
+  }
+
   static JSONObject readMedia() {
     String result =
         player(
@@ -64,6 +160,8 @@ final class Devices {
     if (result == null) return json("t", "media");
     String[] fields = result.split("\t", 6);
     if (fields.length != 6) return json("t", "media");
+    int volume = percent(fields[3]);
+    if (volume < 0) volume = percent(Objects.toString(player("volume"), ""));
     return json(
         "t",
         "media",
@@ -74,7 +172,7 @@ final class Devices {
         "duration",
         fields[2],
         "volume",
-        fields[3],
+        volume < 0 ? "" : Double.toString(volume / 100.0),
         "artist",
         fields[4],
         "title",
@@ -85,13 +183,16 @@ final class Devices {
     String result =
         switch (h.optString("key")) {
           case "previous", "next", "play-pause" -> player(h.optString("key"));
-          case "volume" ->
-              player(
-                  "volume", Double.toString(Math.max(0, Math.min(100, h.optInt("value"))) / 100.0));
+          case "volume" -> {
+            int value = h.optInt("value", -1);
+            if (value < 1 || value > 100) yield null;
+            yield player("volume", String.format(Locale.ROOT, "%.2f", value / 100.0));
+          }
           case "seek" -> player("position", "" + Math.max(0, Math.min(86400, h.optInt("value"))));
           default -> null;
         };
     if (result == null) desktop.fail("Open Morphenium or an MPRIS player");
+    else desktop.refreshMedia();
   }
 
   private void input(JSONObject h) {
@@ -100,17 +201,24 @@ final class Devices {
         y = "" + Math.min(240, Math.max(-240, h.optInt("y")));
     String result =
         switch (h.optString("key")) {
-          case "move" -> run("wlrctl", "pointer", "move", x, y);
-          case "click" -> run("wlrctl", "pointer", "click");
-          case "scroll" -> run("wlrctl", "pointer", "scroll", y, x);
+          case "move" -> waylandRun("wlrctl", "pointer", "move", x, y);
+          case "click" -> waylandRun("wlrctl", "pointer", "click");
+          case "scroll" -> waylandRun("wlrctl", "pointer", "scroll", y, x);
           case "type" -> {
             String s = h.optString("text");
             if (s.isBlank() || s.length() > 256 || s.matches("(?s).*\\p{Cntrl}.*")) yield "";
-            yield run("wtype", "--", s);
+            yield waylandRun("wtype", "--", s);
           }
           default -> null;
         };
-    if (result == null) desktop.fail("Check wlrctl, wtype and Wayland input permissions");
+    if (result == null) {
+      String tool = "type".equals(h.optString("key")) ? "wtype" : "wlrctl";
+      desktop.fail(
+          installed(tool)
+              ? "Wayland denied " + tool + ". Check compositor permissions."
+              : "Install " + tool + " on your laptop, then try again");
+      desktop.disarm();
+    }
   }
 
   private static Process pipe(String... cmd) throws IOException {
@@ -124,68 +232,94 @@ final class Devices {
     if (gen != id) return;
     try {
       if (audio == null) {
-        loop =
-            pipe(
-                "pw-loopback",
-                "-i",
-                "media.class=Audio/Sink node.name=BridgeInput node.description=BridgeInput",
-                "-o",
-                "media.class=Audio/Source node.name=BridgeMicrophone"
-                    + " node.description=BridgeMicrophone");
-        Thread.sleep(250);
-        if (gen != id) return;
-        audio =
-            pipe(
-                "pw-cat",
-                "--playback",
-                "--target",
-                "BridgeInput",
-                "--format",
-                "s16",
-                "--rate",
-                "24000",
-                "--channels",
-                "1",
-                "--latency",
-                "40ms",
-                "-");
+        synchronized (this) {
+          if (id != gen) return;
+          loop =
+              pipe(
+                  "pw-loopback",
+                  "--channels",
+                  "1",
+                  "-i",
+                  "media.class=Audio/Sink node.name=BridgeInput node.description=BridgeInput"
+                      + " priority.session=1",
+                  "-o",
+                  "media.class=Audio/Source node.name=BridgeMicrophone"
+                      + " node.description=BridgeMicrophone");
+        }
+        Thread.sleep(100);
+        synchronized (this) {
+          if (gen != id) return;
+          if (loop == null || !loop.isAlive()) throw new IOException();
+          audio =
+              pipe(
+                  "pw-cat",
+                  "--playback",
+                  "--target",
+                  "BridgeInput",
+                  "--format",
+                  "s16",
+                  "--rate",
+                  "24000",
+                  "--channels",
+                  "1",
+                  "--latency",
+                  "40ms",
+                  "-");
+        }
       }
       Process p = audio;
       if (p != null && gen == id) {
         p.getOutputStream().write(pcm);
         p.getOutputStream().flush();
+        if (!micReady && loop != null && loop.isAlive() && p.isAlive() && id == gen) {
+          micReady = true;
+          desktop.changed();
+        }
       }
     } catch (Exception e) {
-      if (gen == id) failure("Could not open the PipeWire microphone");
+      if (gen == id)
+        failure("Start PipeWire and install pw-loopback and pw-cat for BridgeMicrophone");
     }
   }
 
   private void streamVideo(byte[] jpeg, int id, boolean camera) {
     if (gen != id || jpeg.length < 4 || jpeg[0] != (byte) 255 || jpeg[1] != (byte) 216) return;
-    desktop.video("data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg));
+    desktop.video(jpeg);
     String node = System.getenv("BRIDGE_CAMERA");
     if (!camera || node == null || !node.matches("/dev/video[0-9]+")) return;
     try {
-      if (webcam == null)
-        webcam =
-            pipe(
-                "ffmpeg",
-                "-nostdin",
-                "-f",
-                "image2pipe",
-                "-vcodec",
-                "mjpeg",
-                "-i",
-                "pipe:0",
-                "-vf",
-                "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2",
-                "-pix_fmt",
-                "yuv420p",
-                "-f",
-                "v4l2",
-                node);
+      synchronized (this) {
+        if (gen != id) return;
+        if (webcam == null)
+          webcam =
+              pipe(
+                  "ffmpeg",
+                  "-nostdin",
+                  "-probesize",
+                  "32",
+                  "-analyzeduration",
+                  "0",
+                  "-threads",
+                  "1",
+                  "-f",
+                  "image2pipe",
+                  "-vcodec",
+                  "mjpeg",
+                  "-i",
+                  "pipe:0",
+                  "-vf",
+                  "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2",
+                  "-pix_fmt",
+                  "yuv420p",
+                  "-f",
+                  "v4l2",
+                  node);
+      }
       Process p = webcam;
-      if (p != null && gen == id) p.getOutputStream().write(jpeg);
+      if (p != null && gen == id) {
+        p.getOutputStream().write(jpeg);
+        p.getOutputStream().flush();
+      }
     } catch (Exception e) {
       if (gen == id) failure("Check the virtual camera device");
     }
@@ -195,9 +329,9 @@ final class Devices {
     int id = gen;
     switch (msg.optString("t")) {
       case "control" ->
-          controls.execute(
+          music.execute(
               () -> {
-                if (gen == id) control(msg);
+                if (gen == id && desktop.musicAllowed()) control(msg);
               });
       case "input" ->
           controls.execute(
@@ -206,8 +340,13 @@ final class Devices {
               });
       case "stop" -> stop();
       case "audio", "video" -> {
-        if (!active()) desktop.changed();
+        boolean starting = !active();
+        source =
+            msg.optString("t").equals("audio")
+                ? "mic"
+                : msg.optBoolean("camera") ? "camera" : "screen";
         last = System.nanoTime();
+        if (starting) desktop.changed();
         if (msg.optString("t").equals("video"))
           picture.execute(() -> streamVideo(b, id, msg.optBoolean("camera")));
         else if (b.length <= 4096) sound.execute(() -> streamAudio(b, id));
@@ -227,10 +366,11 @@ final class Devices {
 
   void check() {
     if (active() && System.nanoTime() - last > 5000000000L) stop();
+    Process a = audio, l = loop;
+    if (micReady && (a == null || !a.isAlive() || l == null || !l.isAlive()))
+      failure("PipeWire stopped. Restart the phone mic.");
     if (desktop.canControl()) {
-      String session = System.getenv().getOrDefault("XDG_SESSION_ID", "auto");
-      String locked = run("loginctl", "show-session", session, "-p", "LockedHint", "--value");
-      if ("no".equals(locked)) unlockedUntil = System.nanoTime() + 1500000000L;
+      if (unlocked()) unlockedUntil = System.nanoTime() + 2000000000L;
       else {
         unlockedUntil = 0;
         desktop.disarm();
@@ -241,7 +381,8 @@ final class Devices {
   synchronized void stop() {
     gen++;
     last = 0;
-    unlockedUntil = 0;
+    source = "";
+    micReady = false;
     for (Process p : new Process[] {loop, audio, webcam}) if (p != null) p.destroyForcibly();
     audio = loop = webcam = null;
     desktop.changed();

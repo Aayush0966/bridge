@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 if [[ -d core ]]; then bash scripts/linux.sh; fi
 base="$HOME/.local/share/bridge"
 mkdir -p "$base" "$HOME/.local/bin" "$HOME/.config/systemd/user" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
-cp -r out/bridge.jar out/lib out/ui linux/quickshell linux/bridge{,-daemon} "$base/"
+cp -r out/bridge.jar out/lib out/ui linux/quickshell linux/noctalia linux/bridge{,-daemon} "$base/"
 chmod 755 "$base/bridge" "$base/bridge-daemon"
 ln -sfn "$base/bridge" "$HOME/.local/bin/bridge"
 cp out/ui/assets/bridge.svg "$HOME/.local/share/icons/hicolor/scalable/apps/"
@@ -39,3 +39,8 @@ systemctl --user daemon-reload
 systemctl --user enable bridge.service
 systemctl --user restart bridge.service
 echo 'Open Bridge from your app launcher.'
+if command -v noctalia >/dev/null; then
+  bash "$base/noctalia/install.sh" 5
+elif command -v noctalia-shell >/dev/null; then
+  bash "$base/noctalia/install.sh" 4
+fi

@@ -1,0 +1,14 @@
+{
+  "id": "bridge",
+  "name": "Bridge",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.4.0",
+  "author": "Lowkey Builds",
+  "license": "MIT",
+  "repository": "https://github.com/Aayush0966/Bridge",
+  "description": "Phone battery, transfers and remote input status. Click to open, middle-click to ring, right-click to disarm.",
+  "tags": ["Bar", "System"],
+  "entryPoints": {"barWidget": "BarWidget.qml"},
+  "dependencies": {"plugins": []},
+  "metadata": {"defaultSettings": {}}
+}

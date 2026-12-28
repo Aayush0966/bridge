@@ -1,0 +1,14 @@
+id = "lowkeybuilds/bridge"
+name = "Bridge"
+version = "1.0.0"
+plugin_api = 24
+author = "Lowkey Builds"
+license = "MIT"
+dependencies = []
+icon = "device-mobile"
+description = "Paired phone, battery, transfers and remote input status."
+tags = ["system"]
+
+[[widget]]
+id = "phone"
+entry = "phone.luau"

@@ -152,8 +152,14 @@ final class Wire implements Closeable {
 
   void send(JSONObject h, byte[] body) {
     if (socket.isClosed()) return;
-    if (queue.remainingCapacity() < 12
-        && (h.optString("t").equals("audio") || h.optString("t").equals("video"))) return;
+    // Live frames expire quickly. Never let a slow receiver build a backlog.
+    String type = h.optString("t");
+    if ("video".equals(type) || "stop".equals(type))
+      queue.removeIf(
+          f ->
+              "video".equals(f.h.optString("t"))
+                  || ("stop".equals(type) && "audio".equals(f.h.optString("t"))));
+    if ("audio".equals(type) && queue.size() >= 6) return;
     if (!queue.offer(new Frame(h, body))) close();
   }
 

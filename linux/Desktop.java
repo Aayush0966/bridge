@@ -72,8 +72,7 @@ public final class Desktop implements Peer.Host {
           ? !desired.equals(n.getName())
           : !n.getName().matches("(wl|en|eth|wlan).*")) continue;
       for (InetAddress addr : Collections.list(n.getInetAddresses()))
-        if (addr instanceof Inet4Address
-            && (addr.isSiteLocalAddress() || tailnet(addr)))
+        if (addr instanceof Inet4Address && (addr.isSiteLocalAddress() || tailnet(addr)))
           return addr.getHostAddress();
     }
     return "";
@@ -171,7 +170,17 @@ public final class Desktop implements Peer.Host {
     workers.execute(() -> Devices.run("notify-send", "-a", "Bridge", "--", title, text));
   }
 
+  private final AtomicLong inputRevision = new AtomicLong();
+  private volatile boolean triedInput;
+  private volatile String inputStatus = "";
+
+  public boolean clipboard(String value) {
+    return devices.copy(value);
+  }
+
   public void disconnected() {
+    inputRevision.incrementAndGet();
+    triedInput = false;
     devices.stop();
   }
 
@@ -220,6 +229,7 @@ public final class Desktop implements Peer.Host {
   }
 
   void disarm() {
+    inputRevision.incrementAndGet();
     try {
       peer.action(json("op", "arm", "value", false));
     } catch (Exception ignored) {
@@ -230,11 +240,31 @@ public final class Desktop implements Peer.Host {
     return peer.armed();
   }
 
-  void video(String frame) {
-    broadcast(windows, json("frame", frame));
+  void video(byte[] jpeg) {
+    if (!windows.isEmpty())
+      broadcast(
+          windows,
+          json("frame", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)));
   }
 
-  private void media() {
+  boolean musicAllowed() {
+    return peer.online && peer.allowed("music");
+  }
+
+  private final AtomicBoolean refreshQueued = new AtomicBoolean();
+
+  void refreshMedia() {
+    if (refreshQueued.compareAndSet(false, true))
+      timers.schedule(
+          () -> {
+            refreshQueued.set(false);
+            media();
+          },
+          65,
+          TimeUnit.MILLISECONDS);
+  }
+
+  private synchronized void media() {
     if (!peer.online || !peer.allowed("music")) {
       if (playback.has("t")) {
         playback = json();
@@ -243,13 +273,28 @@ public final class Desktop implements Peer.Host {
       }
       return;
     }
-    playback = Devices.readMedia();
+    JSONObject current = Devices.readMedia();
+    if (!musicAllowed() || current.similar(playback)) return;
+    playback = current;
     peer.send(playback);
     changed();
   }
 
   private void command(JSONObject cmd) throws Exception {
     switch (cmd.optString("op")) {
+      case "arm" -> {
+        triedInput = true;
+        if (!cmd.optBoolean("value")) disarm();
+        else enableInput();
+      }
+      case "grant" -> {
+        peer.action(cmd);
+        if ("autoInput".equals(cmd.optString("cap"))) {
+          triedInput = false;
+          if (!cmd.optBoolean("value")) disarm();
+        }
+        if ("music".equals(cmd.optString("cap"))) refreshMedia();
+      }
       case "invite" -> {
         if (!address.isEmpty()) peer.invite();
         else peer.notice("Connect to Wi-Fi first");
@@ -296,10 +341,33 @@ public final class Desktop implements Peer.Host {
       case "control" -> {
         if (peer.allowed("music"))
           devices.handle(
-              json("t", "control", "key", cmd.optString("key"), "value", cmd.optInt("value")),
+              json("t", "control", "key", cmd.optString("key"), "value", cmd.optInt("value", -1)),
               null);
       }
       default -> peer.action(cmd);
+    }
+  }
+
+  private synchronized void enableInput() throws Exception {
+    if (windows.isEmpty() || !peer.online) return;
+    long revision = inputRevision.get();
+    boolean allowed = devices.prepareInput();
+    synchronized (peer) {
+      if (allowed && !windows.isEmpty() && peer.online && revision == inputRevision.get())
+        peer.action(json("op", "arm", "value", true));
+      else changed();
+    }
+  }
+
+  private void checkDevices() {
+    devices.check();
+    if (!windows.isEmpty() && peer.online && !triedInput && peer.allowed("autoInput")) {
+      triedInput = true;
+      try {
+        enableInput();
+      } catch (Exception ignored) {
+        disarm();
+      }
     }
   }
 
@@ -311,6 +379,9 @@ public final class Desktop implements Peer.Host {
         .put("qr", qr(peer.ticket()))
         .put("media", playback)
         .put("file", lastFile)
+        .put("inputStatus", inputStatus)
+        .put("mode", devices.source())
+        .put("micReady", devices.micReady())
         .put("streaming", devices.active());
   }
 
@@ -346,6 +417,8 @@ public final class Desktop implements Peer.Host {
           continue;
         }
         if (msg.optString("op").equals("watch")) {
+          devices.session(msg);
+          inputStatus = devices.inputStatus();
           windows.add(c);
           changed();
           continue;
@@ -364,10 +437,8 @@ public final class Desktop implements Peer.Host {
     } finally {
       indicators.remove(c);
       if (windows.remove(c) && windows.isEmpty()) {
-        try {
-          peer.action(json("op", "arm", "value", false));
-        } catch (Exception ignored) {
-        }
+        triedInput = false;
+        disarm();
       }
     }
   }
@@ -401,7 +472,7 @@ public final class Desktop implements Peer.Host {
           0,
           100,
           TimeUnit.MILLISECONDS);
-      timers.scheduleWithFixedDelay(devices::check, 1, 1, TimeUnit.SECONDS);
+      timers.scheduleWithFixedDelay(this::checkDevices, 1, 1, TimeUnit.SECONDS);
       for (; ; ) {
         SocketChannel c = channel.accept();
         workers.execute(() -> ui(c));
