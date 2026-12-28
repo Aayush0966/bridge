@@ -32,28 +32,43 @@ local function render()
   if state.input then status = "Input on · " .. status end
   if state.paired == false then status = "No phone paired yet" end
 
-  local function run(text, cmd)
+  -- Run and report the result in the header, so a click never looks dead:
+  -- "Share clipboard…" becomes "Clipboard sent to phone" (or the failure).
+  local function run(text, cmd, done)
     note = text .. "…"
     render()
-    noctalia.runAsync(cmd)
+    if not done then
+      noctalia.runAsync(cmd)
+      return
+    end
+    noctalia.runStream("bash -c " .. quote("(" .. cmd .. "); echo __bridge_done__:$?"),
+      function(line)
+        local code = string.match(line, "^__bridge_done__:(%d+)$")
+        if code then
+          note = if code == "0" then done else text .. " failed — is the phone connected?"
+        elseif line ~= "" then
+          note = line
+        end
+        render()
+      end)
   end
 
   -- One tile: icon chip + title + hint. Tiles pair up into grid rows.
-  local function tile(key, icon, text, hint, cmd, tip, primary)
+  local function tile(key, icon, text, hint, cmd, tip, done)
     return ui.row({
       key = key, height = 46, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
-      fill = if primary then c.accent else c.layer, radius = 14, tooltip = tip or hint,
-      onClick = function() run(text, cmd) end,
+      fill = c.layer, radius = 14, tooltip = tip or hint,
+      onClick = function() run(text, cmd, done) end,
     }, {
       ui.row({
         width = 32, height = 32, align = "center", justify = "center", radius = 10,
-        fill = if primary then c.onAccent else c.layer2,
-      }, { ui.glyph({ name = icon, size = 17, color = if primary then c.accent else c.ink }) }),
+        fill = c.layer2,
+      }, { ui.glyph({ name = icon, size = 17, color = c.ink }) }),
       ui.column({ gap = 1 }, {
         ui.label({ text = text, fontSize = 14, maxLines = 1,
-          color = if primary then c.onAccent else c.ink, fontWeight = "medium" }),
+          color = c.ink, fontWeight = "medium" }),
         ui.label({ text = hint, fontSize = 11, maxLines = 1,
-          color = if primary then c.onAccent else c.muted }),
+          color = c.muted }),
       }),
     })
   end
@@ -83,7 +98,7 @@ local function render()
       return
     end
     qrRows = nil
-    run("Pairing", bridge .. " link " .. code)
+    run("Pairing", bridge .. " link " .. code, "Paired")
   end
 
   local function field(key, value, hint, onChange, onSubmit)
@@ -189,44 +204,54 @@ local function render()
     header,
     section("PHONE"),
     grid(
-      tile("mirror", "device-mobile", "Phone screen", "Mirror and control",
-        bridge .. " " .. mirrorCmd, "See and control the whole phone", true),
-      tile("apps", "layout-grid", "Phone apps", "Refresh launcher",
-        bridge .. " apps --menu", "Phone apps appear in the app launcher")),
+      tile("mirror", "device-mobile", "Phone screen", "See and control phone",
+        bridge .. " " .. mirrorCmd, "Whole phone in a window you can click and type in",
+        "Phone screen open — click it to control"),
+      tile("apps", "layout-grid", "Phone apps", "Add apps to launcher",
+        bridge .. " apps --menu", "Each phone app opens in its own window from the launcher",
+        "Phone apps added to launcher")),
     grid(
-      tile("ring", "bell", "Ring phone", "Find it", bridge .. " ring"),
-      tile("phone-settings", "settings", "Phone settings", "Bridge on phone",
+      tile("ring", "bell", "Ring phone", "Find it", bridge .. " ring", nil,
+        "Phone is ringing"),
+      tile("bridge-app", "settings", "Bridge app", "Open on phone",
         bridge .. " app Bridge",
-        "Phone-side Bridge settings: control, notifications, clipboard")),
+        "Opens the Bridge app itself, for its settings: control, notifications, clipboard",
+        "Bridge app open")),
   }
   if state.input then
     table.insert(items, tile("disarm", "mouse-off", "Stop phone input", "Input is armed",
-      bridge .. " disarm"))
+      bridge .. " disarm", nil, "Phone input stopped"))
   end
 
   table.insert(items, section("SEND"))
   table.insert(items, grid(
     tile("send", "upload", "Send files", "Files to phone",
       "bash -c 'files=$(zenity --file-selection --multiple --separator=\"\\n\" --title=\"Send to phone\") || exit 0; "
-        .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'"),
+        .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'",
+      nil, "Files sent to phone"),
     tile("share", "clipboard", "Share clipboard", "Text to phone",
-      "wl-paste -n | " .. bridge .. " share")))
+      "bash -c 'text=$(wl-paste -n) || exit 1; [ -n \"$text\" ] || exit 1; "
+        .. "printf %s \"$text\" | " .. bridge .. " share'",
+      "Copy text first, then tap this", "Clipboard sent to phone")))
   table.insert(items, grid(
-    tile("shot", "camera", "Screenshot", "Phone to clipboard", bridge .. " shot"),
+    tile("shot", "camera", "Screenshot", "Phone to clipboard", bridge .. " shot", nil,
+      "Screenshot copied to clipboard"),
     tile("install", "package", "Install APK", "On the phone",
       "bash -c 'apk=$(zenity --file-selection --title=\"Install APK on phone\" "
-        .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'")))
+        .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'",
+      nil, "APK installed on phone")))
   table.insert(items, ui.row({ align = "center", gap = 8 }, {
     field("address", address, "Link or :3000 to open on phone",
       function(value) address = value end,
       function()
-        if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address)) end
+        if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address), "Opened on phone") end
       end),
     button("open", "Open", function()
-      if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address)) end
+      if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address), "Opened on phone") end
     end),
   }))
 
+  if state.paired == false then
   table.insert(items, section("PAIRING"))
   table.insert(items, ui.row({ gap = 8, align = "center" }, {
     ui.row({
@@ -246,6 +271,7 @@ local function render()
       function(value) code = value end, pairCode),
     button("pair-code", "Pair", pairCode),
   }))
+  end
 
   table.insert(items, section("MORE"))
   table.insert(items, grid(
@@ -253,9 +279,9 @@ local function render()
     tile("shell", "terminal-2", "Phone shell", "In a terminal", "kitty -e " .. bridge .. " shell")))
   table.insert(items, grid(
     tile("remove-apps", "layout-grid-remove", "Clear launcher apps", "Remove phone apps",
-      bridge .. " apps --no-menu"),
+      bridge .. " apps --no-menu", nil, "Phone apps removed from launcher"),
     tile("restart", "refresh", "Restart daemon", "Bridge service",
-      "systemctl --user restart bridge")))
+      "systemctl --user restart bridge", nil, "Bridge daemon restarted")))
   if not state.input then
     table.insert(items, ui.label({
       text = "Mirror options are in Noctalia plugin settings for Bridge. "

@@ -275,7 +275,11 @@ class Phone:
             return
         # Flags differ between scrcpy releases, so only use the ones this build knows.
         known = run('scrcpy', '--help')[0]
-        args = args + [a for a in optional if a.split('=')[0] in known]
+        # UHID mouse/keyboard, not SDK injection: Xiaomi blocks injected input
+        # unless "USB debugging (Security Settings)" is on, which left the
+        # mirror view-only. A virtual HID device needs no such permission.
+        control = [a for a in ('--mouse=uhid', '--keyboard=uhid') if a.split('=')[0] in known]
+        args = args + control + [a for a in optional if a.split('=')[0] in known]
         STATE.mkdir(parents=True, exist_ok=True)
         log = STATE / 'scrcpy.log'
         with log.open('w') as out:

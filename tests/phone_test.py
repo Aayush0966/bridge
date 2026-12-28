@@ -96,7 +96,7 @@ class PhoneTest(unittest.TestCase):
             (tools / name).write_text(FAKE)
             (tools / name).chmod(stat.S_IRWXU)
         self.world(devices=[], pairing=True, debugging=True, clients=[], broken=False, lua=True,
-                   flags='--flex-display --keep-active --no-vd-destroy-content')
+                   flags='--flex-display --keep-active --no-vd-destroy-content --mouse --keyboard')
         self.env = {**os.environ, 'PATH': f'{tools}:/usr/bin:/bin', 'FAKE': str(self.home),
                     'XDG_STATE_HOME': str(self.home / 'state'), 'HYPRLAND_INSTANCE_SIGNATURE': 'x',
                     'XDG_DATA_HOME': str(self.home / 'data')}
@@ -189,7 +189,8 @@ class PhoneTest(unittest.TestCase):
         self.linked()
         self.phone('mirror', '--pin')
         self.assertEqual(self.calls('scrcpy')[-1],
-                         ['--serial', '192.168.1.9:40002', '--window-title', 'Pixel 9', '--keep-active'])
+                         ['--serial', '192.168.1.9:40002', '--window-title', 'Pixel 9',
+                          '--mouse=uhid', '--keyboard=uhid', '--keep-active'])
         sent = ' '.join(c[1] for c in self.calls('hyprctl') if c[0] == 'dispatch')
         # 1440x900 logical, minus the bar, keeps 9:20 and stays centred on the second monitor.
         self.assertIn('x = 341, y = 757', sent)
