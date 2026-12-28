@@ -41,7 +41,8 @@ with socket.socket(socket.AF_UNIX) as conn:
         print('PASS paired with one approval, on the phone')
         command('grant', cap='auto', value=True)
         command('grant', cap='clip', value=True)
-        wait(lambda s: s['note'] == 'Received smoke.txt')
+        state = wait(lambda s: s['note'] == 'Received smoke.txt')
+        assert state['clip'] and state['remote']['clip'], 'clipboard consent on both devices'
         assert (inbox / 'smoke.txt').read_text() == 'Android to Linux'
         print('PASS Android file saved on Linux without a tap')
         send('reply.txt', 'Linux to Android')
