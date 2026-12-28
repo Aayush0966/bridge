@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
-/** Follows copied text while both devices allow it. Entries marked as passwords stay here. */
+/** Follows copied text while this laptop allows it. Entries marked as passwords stay here. */
 final class Clipboard {
   private static final long ECHO = 3_000_000_000L;
   private final Consumer<String> copied;

@@ -48,4 +48,6 @@ for file in bridge bridge-daemon phone.py bridge.jar ui/index.html; do
   test -e "$tmp/home/.local/share/bridge/$file"
 done
 grep -q 'WantedBy=default.target graphical-session.target' "$tmp/home/.config/systemd/user/bridge.service"
+XDG_RUNTIME_DIR="$tmp" "$tmp/home/.local/bin/bridge" mirror --help | grep -q -- --pin
+echo 'PASS the installed command finds its phone tools'
 echo 'PASS updates do not ask for a password again'

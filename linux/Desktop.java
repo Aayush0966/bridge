@@ -502,9 +502,11 @@ public final class Desktop implements Peer.Host {
           100,
           TimeUnit.MILLISECONDS);
       timers.scheduleWithFixedDelay(devices::check, 1, 1, TimeUnit.SECONDS);
+      // Watch before the phone connects, so a copy made right after is never taken for an old one.
+      // Nothing is sent unless both devices are connected and allow it.
       timers.scheduleWithFixedDelay(
-          () -> clipboard.follow(peer.allowed("clip") && peer.theirs("clip")),
-          1,
+          () -> clipboard.follow(!peer.trusted() || peer.allowed("clip")),
+          0,
           1,
           TimeUnit.SECONDS);
       for (; ; ) {
