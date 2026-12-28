@@ -41,7 +41,7 @@ local function render()
   -- One tile: icon chip + title + hint. Tiles pair up into grid rows.
   local function tile(key, icon, text, hint, cmd, tip, primary)
     return ui.row({
-      key = key, height = 48, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
+      key = key, height = 46, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
       fill = if primary then c.accent else c.layer, radius = 14, tooltip = tip or hint,
       onClick = function() run(text, cmd) end,
     }, {
@@ -90,20 +90,20 @@ local function render()
     return ui.column({
       paddingH = 12, paddingV = 3, fill = c.layer, radius = 14, flexGrow = 1,
     }, { ui.input({
-      key = key, value = value, placeholder = hint, height = 42, fontSize = 14,
+      key = key, value = value, placeholder = hint, height = 40, fontSize = 14,
       frameVisible = false, onChange = onChange, onSubmit = onSubmit,
     }) })
   end
 
   local function button(key, text, onClick)
     return ui.row({
-      key = key, height = 48, paddingH = 18, align = "center", justify = "center",
+      key = key, height = 46, paddingH = 18, align = "center", justify = "center",
       radius = 14, fill = c.accent, onClick = onClick,
     }, { ui.label({ text = text, fontSize = 14, color = c.onAccent, fontWeight = "bold" }) })
   end
 
   local function section(text)
-    return ui.row({ align = "center", gap = 10, height = 20 }, {
+    return ui.row({ align = "center", gap = 10, height = 18 }, {
       ui.label({ text = text, fontSize = 11, color = c.accent, fontWeight = "bold" }),
       ui.box({ height = 1, flexGrow = 1, fill = c.line }),
     })
@@ -230,7 +230,7 @@ local function render()
   table.insert(items, section("PAIRING"))
   table.insert(items, ui.row({ gap = 8, align = "center" }, {
     ui.row({
-      key = "pair", height = 48, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
+      key = "pair", height = 46, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
       fill = c.layer, radius = 14, tooltip = "Pair wireless debugging with a QR code",
       onClick = pair,
     }, {
@@ -264,7 +264,7 @@ local function render()
     }))
   end
 
-  panel.render(ui.column({ padding = 16, gap = 8, fill = c.base, radius = 20, clip = true }, items))
+  panel.render(ui.column({ padding = 16, gap = 6, fill = c.base, radius = 20, clip = true }, items))
 end
 
 function onOpen()
