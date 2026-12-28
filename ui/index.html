@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data:; font-src 'self' file:; script-src 'self' file:; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    />
+    <title>Bridge</title>
+    <link rel="stylesheet" href="styles/devices.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="devices.js"></script>
+    <script defer src="scene.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <svg class="defs" aria-hidden="true">
+      <symbol id="arch" viewBox="0 0 48 25">
+        <path d="M4 24a20 20 0 0 1 40 0" fill="none" stroke="currentColor" stroke-width="7" />
+      </symbol>
+      <symbol id="wifi" viewBox="0 0 24 24">
+        <path
+          d="M2 8q10-9 20 0M5.5 12q6.5-6 13 0M9 16q3-3 6 0M12 20h.1"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+        />
+      </symbol>
+    </svg>
+    <main>
+      <header>
+        <div class="brand">
+          <svg><use href="#arch" /></svg>Bridge
+        </div>
+        <div id="status">Starting</div>
+        <button class="round" data-go="settings" aria-label="Settings" id="settings"></button>
+      </header>
+      <div id="scroll">
+        <div class="page">
+          <section class="hero">
+            <div class="world" aria-hidden="true">
+              <canvas></canvas>
+              <span class="packet" hidden></span>
+              <div class="model">
+                <div class="rig laptop"></div>
+                <div class="rig phone"></div>
+              </div>
+            </div>
+            <div id="story"></div>
+            <div id="pair"></div>
+          </section>
+          <section id="activity" aria-label="Activity"></section>
+          <img id="mirror" hidden alt="Live view from phone" />
+          <section id="work"></section>
+          <section id="playback" aria-label="Playback"></section>
+        </div>
+      </div>
+      <nav aria-label="Bridge features"></nav>
+    </main>
+    <div id="toast" role="status"></div>
+    <div id="backdrop" hidden>
+      <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="title"></section>
+    </div>
+  </body>
+</html>
