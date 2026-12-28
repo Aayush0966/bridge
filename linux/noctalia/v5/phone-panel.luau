@@ -1,5 +1,7 @@
 --!nonstrict
 -- Bridge phone panel. The daemon and CLI do the work; this is only buttons + status.
+-- Wide two-column grid: everything fits at once, no scrolling. Pairing QR
+-- replaces the grid instead of pushing it taller.
 local bridge = '"$HOME/.local/bin/bridge"'
 local state = {}
 local note = nil
@@ -7,11 +9,21 @@ local qrRows = nil
 local code = ""
 local address = ""
 
+local function palette()
+  if noctalia.isDarkMode() then
+    return { base = "#131920", layer = "#1e2731", layer2 = "#26313d", ink = "#f0f5fa",
+      muted = "#abb9c8", line = "#35404b", accent = "#7fd4c1", onAccent = "#10231d" }
+  end
+  return { base = "#f8fafc", layer = "#eaf0f5", layer2 = "#dde7ef", ink = "#192736",
+    muted = "#536577", line = "#d6dfe8", accent = "#11675c", onAccent = "#ffffff" }
+end
+
 local function quote(text)
   return "'" .. string.gsub(text, "'", "'\\''") .. "'"
 end
 
 local function render()
+  local c = palette()
   local online = state.online == true
   local battery = if online and (state.battery or -1) >= 0 then tostring(state.battery) .. "%" else ""
   local status = state.activity or (if online then "Connected" else "Offline")
@@ -26,14 +38,23 @@ local function render()
     noctalia.runAsync(cmd)
   end
 
-  local function action(key, icon, text, cmd, tip)
+  -- One tile: icon chip + title + hint. Tiles pair up into grid rows.
+  local function tile(key, icon, text, hint, cmd, tip, primary)
     return ui.row({
-      key = key, height = 40, paddingH = 12, align = "center", gap = 8,
-      fill = "#1e2731", radius = 12, tooltip = tip,
+      key = key, height = 48, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
+      fill = if primary then c.accent else c.layer, radius = 14, tooltip = tip or hint,
       onClick = function() run(text, cmd) end,
     }, {
-      ui.glyph({ name = icon, size = 17, color = "#f0f5fa" }),
-      ui.label({ text = text, fontSize = 14, color = "#f0f5fa", fontWeight = "medium" }),
+      ui.row({
+        width = 32, height = 32, align = "center", justify = "center", radius = 10,
+        fill = if primary then c.onAccent else c.layer2,
+      }, { ui.glyph({ name = icon, size = 17, color = if primary then c.accent else c.ink }) }),
+      ui.column({ gap = 1 }, {
+        ui.label({ text = text, fontSize = 14, maxLines = 1,
+          color = if primary then c.onAccent else c.ink, fontWeight = "medium" }),
+        ui.label({ text = hint, fontSize = 11, maxLines = 1,
+          color = if primary then c.onAccent else c.muted }),
+      }),
     })
   end
 
@@ -67,71 +88,61 @@ local function render()
 
   local function field(key, value, hint, onChange, onSubmit)
     return ui.column({
-      paddingH = 10, paddingV = 3, fill = "#1e2731", radius = 12, flexGrow = 1,
+      paddingH = 12, paddingV = 3, fill = c.layer, radius = 14, flexGrow = 1,
     }, { ui.input({
-      key = key, value = value, placeholder = hint, height = 34, fontSize = 14,
+      key = key, value = value, placeholder = hint, height = 42, fontSize = 14,
       frameVisible = false, onChange = onChange, onSubmit = onSubmit,
     }) })
   end
 
+  local function button(key, text, onClick)
+    return ui.row({
+      key = key, height = 48, paddingH = 18, align = "center", justify = "center",
+      radius = 14, fill = c.accent, onClick = onClick,
+    }, { ui.label({ text = text, fontSize = 14, color = c.onAccent, fontWeight = "bold" }) })
+  end
+
   local function section(text)
-    return ui.label({ text = text, fontSize = 12, color = "#7fd4c1", fontWeight = "bold" })
+    return ui.row({ align = "center", gap = 10, height = 20 }, {
+      ui.label({ text = text, fontSize = 11, color = c.accent, fontWeight = "bold" }),
+      ui.box({ height = 1, flexGrow = 1, fill = c.line }),
+    })
   end
 
-  local mirrorCmd = "mirror"
-  if noctalia.getConfig("mirrorDark") then mirrorCmd ..= " --dark" end
-  if noctalia.getConfig("mirrorPin") then mirrorCmd ..= " --pin" end
-  if noctalia.getConfig("mirrorTile") then mirrorCmd ..= " --tile" end
-
-  local items = {
-    section("PHONE"),
-    action("mirror", "device-mobile", "Phone screen", bridge .. " " .. mirrorCmd,
-      "See and control the whole phone"),
-    action("apps", "layout-grid", "Refresh phone apps in launcher", bridge .. " apps --menu",
-      "Phone apps appear in the app launcher"),
-    action("ring", "bell", "Ring phone", bridge .. " ring"),
-    action("phone-settings", "settings", "Bridge settings on phone", bridge .. " app Bridge",
-      "Phone-side Bridge settings: control, notifications, clipboard"),
-  }
-  if state.input then
-    table.insert(items, action("disarm", "mouse-off", "Stop phone input", bridge .. " disarm"))
+  local function grid(a, b)
+    return ui.row({ gap = 8, align = "center" }, { a, b or ui.spacer({ flexGrow = 1 }) })
   end
 
-  table.insert(items, section("SEND"))
-  table.insert(items, action("send", "upload", "Send files to phone",
-    "bash -c 'files=$(zenity --file-selection --multiple --separator=\"\\n\" --title=\"Send to phone\") || exit 0; "
-      .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'"))
-  table.insert(items, action("share", "clipboard", "Share clipboard text to phone",
-    "wl-paste -n | " .. bridge .. " share"))
-  table.insert(items, action("shot", "camera", "Phone screenshot to clipboard", bridge .. " shot"))
-  table.insert(items, action("install", "package", "Install APK on phone",
-    "bash -c 'apk=$(zenity --file-selection --title=\"Install APK on phone\" "
-      .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'"))
-  table.insert(items, ui.row({ align = "center", gap = 8 }, {
-    field("address", address, "Link or :3000 to open on phone",
-      function(value) address = value end,
-      function()
-        if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address)) end
-      end),
+  local header = ui.row({ align = "center", gap = 10 }, {
     ui.row({
-      key = "open", height = 40, paddingH = 14, align = "center", radius = 12, fill = "#1e2731",
-      onClick = function()
-        if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address)) end
-      end,
-    }, { ui.label({ text = "Open", fontSize = 14, color = "#f0f5fa", fontWeight = "medium" }) }),
-  }))
+      width = 38, height = 38, align = "center", justify = "center", radius = 12, fill = c.accent,
+    }, { ui.glyph({
+      name = if state.input then "mouse" else "device-mobile", size = 20, color = c.onAccent,
+    }) }),
+    ui.column({ gap = 1 }, {
+      ui.label({ text = "Bridge", fontSize = 18, color = c.ink, fontWeight = "bold" }),
+      ui.label({ text = note or status, fontSize = 12, maxLines = 1,
+        color = if note then c.accent else c.muted }),
+    }),
+    ui.spacer({ flexGrow = 1 }),
+    ui.row({
+      height = 28, paddingH = 10, align = "center", gap = 6, radius = 14, fill = c.layer,
+    }, {
+      ui.box({ width = 8, height = 8, radius = 4,
+        fill = if online then c.accent else c.muted }),
+      ui.label({ text = if battery ~= "" then battery
+        elseif online then "Online" else "Offline",
+        fontSize = 12, color = c.ink, fontWeight = "medium" }),
+    }),
+    ui.row({
+      key = "close", width = 32, height = 32, align = "center", justify = "center", radius = 16,
+      fill = c.layer, onClick = panel.close, tooltip = "Close",
+    }, { ui.glyph({ name = "x", size = 16, color = c.muted }) }),
+  })
 
-  table.insert(items, section("PAIRING"))
-  table.insert(items, ui.row({
-    key = "pair", height = 40, paddingH = 12, align = "center", gap = 8,
-    fill = "#1e2731", radius = 12, tooltip = "Pair wireless debugging with a QR code",
-    onClick = pair,
-  }, {
-    ui.glyph({ name = "qrcode", size = 17, color = "#f0f5fa" }),
-    ui.label({ text = "Pair phone with QR code", fontSize = 14, color = "#f0f5fa", fontWeight = "medium" }),
-  }))
+  -- Pairing view replaces the grid so the QR never needs scrolling.
   if qrRows and #qrRows > 0 then
-    local size = math.max(4, math.floor(300 / #qrRows[1]))
+    local size = math.max(4, math.floor(340 / #qrRows[1]))
     local rows = {}
     for _, line in ipairs(qrRows) do
       local cells = {}
@@ -143,47 +154,117 @@ local function render()
       end
       table.insert(rows, ui.row({ gap = 0, justify = "center" }, cells))
     end
-    table.insert(items, ui.column({
-      padding = 10, gap = 0, fill = "#ffffff", radius = 12, align = "center",
-    }, rows))
+    panel.render(ui.column({ padding = 16, gap = 12, fill = c.base, radius = 20, clip = true }, {
+      header,
+      ui.column({ gap = 6, align = "center" }, {
+        ui.label({ text = "Scan with the phone", fontSize = 16, color = c.ink, fontWeight = "bold" }),
+        ui.label({
+          text = "Wireless debugging → Pair device with QR code",
+          fontSize = 12, color = c.muted,
+        }),
+      }),
+      ui.column({
+        padding = 14, gap = 0, fill = "#ffffff", radius = 16, align = "center",
+      }, rows),
+      ui.row({ gap = 8, align = "center" }, {
+        field("code", code, "Or type the six-digit code",
+          function(value) code = value end, pairCode),
+        button("pair-code", "Pair", pairCode),
+      }),
+      ui.row({
+        key = "pair-back", height = 44, align = "center", justify = "center", radius = 14,
+        fill = c.layer,
+        onClick = function() qrRows = nil; note = nil; render() end,
+      }, { ui.label({ text = "Back", fontSize = 14, color = c.ink, fontWeight = "medium" }) }),
+    }))
+    return
   end
+
+  local mirrorCmd = "mirror"
+  if noctalia.getConfig("mirrorDark") then mirrorCmd ..= " --dark" end
+  if noctalia.getConfig("mirrorPin") then mirrorCmd ..= " --pin" end
+  if noctalia.getConfig("mirrorTile") then mirrorCmd ..= " --tile" end
+
+  local items = {
+    header,
+    section("PHONE"),
+    grid(
+      tile("mirror", "device-mobile", "Phone screen", "Mirror and control",
+        bridge .. " " .. mirrorCmd, "See and control the whole phone", true),
+      tile("apps", "layout-grid", "Phone apps", "Refresh launcher",
+        bridge .. " apps --menu", "Phone apps appear in the app launcher")),
+    grid(
+      tile("ring", "bell", "Ring phone", "Find it", bridge .. " ring"),
+      tile("phone-settings", "settings", "Phone settings", "Bridge on phone",
+        bridge .. " app Bridge",
+        "Phone-side Bridge settings: control, notifications, clipboard")),
+  }
+  if state.input then
+    table.insert(items, tile("disarm", "mouse-off", "Stop phone input", "Input is armed",
+      bridge .. " disarm"))
+  end
+
+  table.insert(items, section("SEND"))
+  table.insert(items, grid(
+    tile("send", "upload", "Send files", "Files to phone",
+      "bash -c 'files=$(zenity --file-selection --multiple --separator=\"\\n\" --title=\"Send to phone\") || exit 0; "
+        .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'"),
+    tile("share", "clipboard", "Share clipboard", "Text to phone",
+      "wl-paste -n | " .. bridge .. " share")))
+  table.insert(items, grid(
+    tile("shot", "camera", "Screenshot", "Phone to clipboard", bridge .. " shot"),
+    tile("install", "package", "Install APK", "On the phone",
+      "bash -c 'apk=$(zenity --file-selection --title=\"Install APK on phone\" "
+        .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'")))
   table.insert(items, ui.row({ align = "center", gap = 8 }, {
-    field("code", code, "Six-digit pairing code",
-      function(value) code = value end, pairCode),
+    field("address", address, "Link or :3000 to open on phone",
+      function(value) address = value end,
+      function()
+        if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address)) end
+      end),
+    button("open", "Open", function()
+      if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address)) end
+    end),
+  }))
+
+  table.insert(items, section("PAIRING"))
+  table.insert(items, ui.row({ gap = 8, align = "center" }, {
     ui.row({
-      key = "pair-code", height = 40, paddingH = 14, align = "center", radius = 12, fill = "#1e2731",
-      onClick = pairCode,
-    }, { ui.label({ text = "Pair", fontSize = 14, color = "#f0f5fa", fontWeight = "medium" }) }),
+      key = "pair", height = 48, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
+      fill = c.layer, radius = 14, tooltip = "Pair wireless debugging with a QR code",
+      onClick = pair,
+    }, {
+      ui.row({
+        width = 32, height = 32, align = "center", justify = "center", radius = 10, fill = c.layer2,
+      }, { ui.glyph({ name = "qrcode", size = 17, color = c.ink }) }),
+      ui.column({ gap = 1 }, {
+        ui.label({ text = "Pair with QR", fontSize = 14, color = c.ink, fontWeight = "medium" }),
+        ui.label({ text = "Scan with phone", fontSize = 11, color = c.muted }),
+      }),
+    }),
+    field("code", code, "Six-digit code",
+      function(value) code = value end, pairCode),
+    button("pair-code", "Pair", pairCode),
   }))
 
   table.insert(items, section("MORE"))
-  table.insert(items, action("logs", "terminal", "Phone logs", "kitty -e " .. bridge .. " logs"))
-  table.insert(items, action("shell", "terminal-2", "Phone shell", "kitty -e " .. bridge .. " shell"))
-  table.insert(items, action("remove-apps", "layout-grid-remove", "Remove phone apps from launcher",
-    bridge .. " apps --no-menu"))
-  table.insert(items, action("restart", "refresh", "Restart Bridge daemon",
-    "systemctl --user restart bridge"))
-  table.insert(items, ui.label({
-    text = "Mirror options (dark screen, pin, tile) are in Noctalia plugin settings for Bridge. "
-      .. "Wireless debugging stays paired to this laptop only; turn it off on public Wi-Fi.",
-    fontSize = 12, color = "#abb9c8", maxLines = 4,
-  }))
+  table.insert(items, grid(
+    tile("logs", "terminal", "Phone logs", "In a terminal", "kitty -e " .. bridge .. " logs"),
+    tile("shell", "terminal-2", "Phone shell", "In a terminal", "kitty -e " .. bridge .. " shell")))
+  table.insert(items, grid(
+    tile("remove-apps", "layout-grid-remove", "Clear launcher apps", "Remove phone apps",
+      bridge .. " apps --no-menu"),
+    tile("restart", "refresh", "Restart daemon", "Bridge service",
+      "systemctl --user restart bridge")))
+  if not state.input then
+    table.insert(items, ui.label({
+      text = "Mirror options are in Noctalia plugin settings for Bridge. "
+        .. "Wireless debugging is paired to this laptop only; turn it off on public Wi-Fi.",
+      fontSize = 11, color = c.muted, maxLines = 2,
+    }))
+  end
 
-  panel.render(ui.column({ padding = 14, gap = 10, fill = "#131920", radius = 20, clip = true }, {
-    ui.row({ align = "center", gap = 8 }, {
-      ui.glyph({ name = if state.input then "mouse" else "device-mobile", size = 20, color = "#7fd4c1" }),
-      ui.label({ text = "Bridge", fontSize = 19, color = "#f0f5fa", fontWeight = "bold" }),
-      ui.spacer({ flexGrow = 1 }),
-      ui.row({
-        key = "close", width = 32, height = 32, align = "center", justify = "center", radius = 16,
-        onClick = panel.close, tooltip = "Close",
-      }, { ui.glyph({ name = "x", size = 16, color = "#abb9c8" }) }),
-    }),
-    ui.label({ text = status, fontSize = 14, color = "#abb9c8" }),
-    if note then ui.label({ text = note, fontSize = 12, color = "#7fd4c1", maxLines = 3 })
-      else ui.box({ height = 0 }),
-    ui.scroll({ key = "phone-actions", flexGrow = 1 }, { ui.column({ gap = 8 }, items) }),
-  }))
+  panel.render(ui.column({ padding = 16, gap = 8, fill = c.base, radius = 20, clip = true }, items))
 end
 
 function onOpen()

@@ -62,7 +62,7 @@ open_near_click = true
 [[panel]]
 id = "phone-panel"
 entry = "phone-panel.luau"
-width = 360
+width = 580
 height = 640
 placement = "attached"
 position = "auto"
