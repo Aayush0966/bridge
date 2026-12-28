@@ -853,3 +853,14 @@ textarea {
     height: clamp(150px, 28vh, 280px);
   }
 }
+
+/* At phone scale, most of each metal edge projects onto the same few pixels.
+   Keep two depth planes per device part instead of compositing every bevel. */
+@media (max-width: 900px), (pointer: coarse) {
+  .world .bevel:not(:first-child):not(:nth-child(4)) {
+    display: none;
+  }
+  .world .lid .display {
+    filter: none;
+  }
+}

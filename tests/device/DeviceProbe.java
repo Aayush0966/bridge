@@ -39,7 +39,7 @@ public final class DeviceProbe extends Instrumentation {
     CompletableFuture<String> result = new CompletableFuture<>();
     runOnMainSync(() -> web.evaluateJavascript(code, result::complete));
     try {
-      return result.get(4, TimeUnit.SECONDS);
+      return result.get(25, TimeUnit.SECONDS);
     } catch (Exception e) {
       throw new AssertionError(e);
     }

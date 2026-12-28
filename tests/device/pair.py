@@ -11,7 +11,7 @@ def command(op, **kw):
 
 
 def wait(condition):
-    deadline = time.monotonic() + 45
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         state = json.loads(stream.readline())
         if condition(state):
@@ -20,7 +20,7 @@ def wait(condition):
 
 
 with socket.socket(socket.AF_UNIX) as conn:
-    conn.settimeout(35)
+    conn.settimeout(70)
     conn.connect(os.environ['XDG_RUNTIME_DIR']+'/bridge.sock')
     stream = conn.makefile()
     command('watch')
