@@ -279,7 +279,11 @@ class Phone:
         # unless "USB debugging (Security Settings)" is on, which left the
         # mirror view-only. A virtual HID device needs no such permission.
         control = [a for a in ('--mouse=uhid', '--keyboard=uhid') if a.split('=')[0] in known]
-        args = args + control + [a for a in optional if a.split('=')[0] in known]
+        # Smooth over Wi-Fi: cap capture at 60fps and 6Mbit/s instead of the
+        # phone's full refresh rate at full resolution.
+        smooth = [a for a in ('--max-fps=60', '--video-bit-rate=6M')
+                  if a.split('=')[0] in known]
+        args = args + control + smooth + [a for a in optional if a.split('=')[0] in known]
         STATE.mkdir(parents=True, exist_ok=True)
         log = STATE / 'scrcpy.log'
         with log.open('w') as out:
@@ -308,8 +312,10 @@ class Phone:
         self.connect()
         sizes = re.findall(r'(\d+)x(\d+)', self.adb('shell', 'wm', 'size')[0])
         size = tuple(map(int, sizes[-1])) if sizes else (1080, 2400)
-        self.show(self.saved['name'], ['--turn-screen-off'] if dark else [], size, pin, tile,
-                  ['--keep-active'])
+        # The window is far smaller than 1080x2400; streaming full resolution
+        # only adds Wi-Fi and decode lag. 1440 on the long side stays sharp.
+        args = (['--turn-screen-off'] if dark else []) + ['--max-size=1440']
+        self.show(self.saved['name'], args, size, pin, tile, ['--keep-active'])
 
     def app(self, query, pin=False, tile=False, sound=False):
         self.connect()
