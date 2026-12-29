@@ -1,6 +1,6 @@
 id = "lowkeybuilds/bridge"
 name = "Bridge"
-version = "1.1.0"
+version = "1.2.0"
 plugin_api = 52
 author = "Lowkey Builds"
 license = "MIT"
@@ -63,7 +63,7 @@ open_near_click = true
 id = "phone-panel"
 entry = "phone-panel.luau"
 width = 580
-height = 576
+height = 528
 placement = "attached"
 position = "auto"
 open_near_click = true

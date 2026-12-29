@@ -1,7 +1,10 @@
 --!nonstrict
 -- Bridge phone panel. The daemon and CLI do the work; this is only buttons + status.
--- Wide two-column grid: everything fits at once, no scrolling. Pairing QR
--- replaces the grid instead of pushing it taller.
+-- Design: a quiet control center. Cool slate ground, mint only where it means
+-- something (connected, the primary action), and actions as grouped list rows
+-- with hairline dividers instead of a grid of identical tiles. Two columns of
+-- groups so everything fits at once, no scrolling. Pairing QR replaces the
+-- groups instead of pushing the panel taller.
 local bridge = '"$HOME/.local/bin/bridge"'
 local state = {}
 local note = nil
@@ -11,11 +14,11 @@ local address = ""
 
 local function palette()
   if noctalia.isDarkMode() then
-    return { base = "#131920", layer = "#1e2731", layer2 = "#26313d", ink = "#f0f5fa",
-      muted = "#abb9c8", line = "#35404b", accent = "#7fd4c1", onAccent = "#10231d" }
+    return { base = "#11161c", layer = "#1a222b", layer2 = "#232e39", ink = "#eef4f9",
+      muted = "#a7b6c4", line = "#2c3844", accent = "#7fd4c1", onAccent = "#0d201b" }
   end
-  return { base = "#f8fafc", layer = "#eaf0f5", layer2 = "#dde7ef", ink = "#192736",
-    muted = "#536577", line = "#d6dfe8", accent = "#11675c", onAccent = "#ffffff" }
+  return { base = "#f7fafc", layer = "#e9eff4", layer2 = "#dbe5ee", ink = "#182635",
+    muted = "#526575", line = "#d3dee8", accent = "#11675c", onAccent = "#ffffff" }
 end
 
 local function quote(text)
@@ -26,9 +29,9 @@ local function render()
   local c = palette()
   local online = state.online == true
   local battery = if online and (state.battery or -1) >= 0 then tostring(state.battery) .. "%" else ""
+  local peer = if state.peer and state.peer ~= "" then state.peer else "Phone"
   local status = state.activity or (if online then "Connected" else "Offline")
-  if state.peer and state.peer ~= "" then status ..= " · " .. state.peer end
-  if battery ~= "" and not state.activity then status ..= " · " .. battery end
+  if battery ~= "" and not state.activity then status ..= " · battery " .. battery end
   if state.input then status = "Input on · " .. status end
   if state.paired == false then status = "No phone paired yet" end
 
@@ -53,23 +56,34 @@ local function render()
       end)
   end
 
-  -- One tile: icon chip + title + hint. Tiles pair up into grid rows.
-  local function tile(key, icon, text, hint, cmd, tip, done)
+  -- One list row inside a group: glyph, title, chevron. Hint lives in tooltip.
+  local function row(key, icon, text, hint, cmd, tip, done)
     return ui.row({
-      key = key, height = 46, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
-      fill = c.layer, radius = 14, tooltip = tip or hint,
+      key = key, height = 45, paddingH = 14, align = "center", gap = 12,
+      tooltip = tip or hint,
       onClick = function() run(text, cmd, done) end,
     }, {
-      ui.row({
-        width = 32, height = 32, align = "center", justify = "center", radius = 10,
-        fill = c.layer2,
-      }, { ui.glyph({ name = icon, size = 17, color = c.ink }) }),
-      ui.column({ gap = 1 }, {
-        ui.label({ text = text, fontSize = 14, maxLines = 1,
-          color = c.ink, fontWeight = "medium" }),
-        ui.label({ text = hint, fontSize = 11, maxLines = 1,
-          color = c.muted }),
-      }),
+      ui.glyph({ name = icon, size = 18, color = c.muted }),
+      ui.label({ text = text, fontSize = 14, maxLines = 1, color = c.ink, fontWeight = "medium" }),
+      ui.spacer({ flexGrow = 1 }),
+      ui.glyph({ name = "chevron-right", size = 15, color = c.line }),
+    })
+  end
+
+  local function divider()
+    return ui.row({ paddingH = 14 }, { ui.box({ height = 1, flexGrow = 1, fill = c.line }) })
+  end
+
+  -- A titled group surface holding divider-separated rows.
+  local function group(title, rows)
+    local children = {}
+    for i, r in ipairs(rows) do
+      if i > 1 then table.insert(children, divider()) end
+      table.insert(children, r)
+    end
+    return ui.column({ gap = 7, flexGrow = 1 }, {
+      ui.label({ text = title, fontSize = 12, color = c.muted, fontWeight = "medium" }),
+      ui.column({ fill = c.layer, radius = 16, clip = true }, children),
     })
   end
 
@@ -103,7 +117,7 @@ local function render()
 
   local function field(key, value, hint, onChange, onSubmit)
     return ui.column({
-      paddingH = 12, paddingV = 3, fill = c.layer, radius = 14, flexGrow = 1,
+      paddingH = 14, paddingV = 3, fill = c.layer, radius = 14, flexGrow = 1,
     }, { ui.input({
       key = key, value = value, placeholder = hint, height = 40, fontSize = 14,
       frameVisible = false, onChange = onChange, onSubmit = onSubmit,
@@ -112,36 +126,27 @@ local function render()
 
   local function button(key, text, onClick)
     return ui.row({
-      key = key, height = 46, paddingH = 18, align = "center", justify = "center",
+      key = key, height = 46, paddingH = 20, align = "center", justify = "center",
       radius = 14, fill = c.accent, onClick = onClick,
     }, { ui.label({ text = text, fontSize = 14, color = c.onAccent, fontWeight = "bold" }) })
   end
 
-  local function section(text)
-    return ui.row({ align = "center", gap = 10, height = 18 }, {
-      ui.label({ text = text, fontSize = 11, color = c.accent, fontWeight = "bold" }),
-      ui.box({ height = 1, flexGrow = 1, fill = c.line }),
-    })
-  end
-
-  local function grid(a, b)
-    return ui.row({ gap = 8, align = "center" }, { a, b or ui.spacer({ flexGrow = 1 }) })
-  end
-
-  local header = ui.row({ align = "center", gap = 10 }, {
+  local header = ui.row({ align = "center", gap = 12 }, {
     ui.row({
-      width = 38, height = 38, align = "center", justify = "center", radius = 12, fill = c.accent,
+      width = 44, height = 44, align = "center", justify = "center", radius = 14,
+      fill = if online then c.accent else c.layer2,
     }, { ui.glyph({
-      name = if state.input then "mouse" else "device-mobile", size = 20, color = c.onAccent,
+      name = if state.input then "mouse" else "device-mobile", size = 22,
+      color = if online then c.onAccent else c.muted,
     }) }),
     ui.column({ gap = 1 }, {
-      ui.label({ text = "Bridge", fontSize = 18, color = c.ink, fontWeight = "bold" }),
+      ui.label({ text = peer, fontSize = 18, maxLines = 1, color = c.ink, fontWeight = "bold" }),
       ui.label({ text = note or status, fontSize = 12, maxLines = 1,
         color = if note then c.accent else c.muted }),
     }),
     ui.spacer({ flexGrow = 1 }),
     ui.row({
-      height = 28, paddingH = 10, align = "center", gap = 6, radius = 14, fill = c.layer,
+      height = 30, paddingH = 12, align = "center", gap = 7, radius = 15, fill = c.layer,
     }, {
       ui.box({ width = 8, height = 8, radius = 4,
         fill = if online then c.accent else c.muted }),
@@ -150,14 +155,14 @@ local function render()
         fontSize = 12, color = c.ink, fontWeight = "medium" }),
     }),
     ui.row({
-      key = "close", width = 32, height = 32, align = "center", justify = "center", radius = 16,
+      key = "close", width = 34, height = 34, align = "center", justify = "center", radius = 17,
       fill = c.layer, onClick = panel.close, tooltip = "Close",
     }, { ui.glyph({ name = "x", size = 16, color = c.muted }) }),
   })
 
-  -- Pairing view replaces the grid so the QR never needs scrolling.
+  -- Pairing view replaces the groups so the QR never needs scrolling.
   if qrRows and #qrRows > 0 then
-    local size = math.max(4, math.floor(340 / #qrRows[1]))
+    local size = math.max(4, math.floor(320 / #qrRows[1]))
     local rows = {}
     for _, line in ipairs(qrRows) do
       local cells = {}
@@ -169,13 +174,13 @@ local function render()
       end
       table.insert(rows, ui.row({ gap = 0, justify = "center" }, cells))
     end
-    panel.render(ui.column({ padding = 16, gap = 12, fill = c.base, radius = 20, clip = true }, {
+    panel.render(ui.column({ padding = 18, gap = 12, fill = c.base, radius = 20, clip = true, flexGrow = 1 }, {
       header,
       ui.column({ gap = 6, align = "center" }, {
-        ui.label({ text = "Scan with the phone", fontSize = 16, color = c.ink, fontWeight = "bold" }),
+        ui.label({ text = "Scan with the phone", fontSize = 17, color = c.ink, fontWeight = "bold" }),
         ui.label({
           text = "Wireless debugging → Pair device with QR code",
-          fontSize = 12, color = c.muted,
+          fontSize = 13, color = c.muted,
         }),
       }),
       ui.column({
@@ -187,7 +192,7 @@ local function render()
         button("pair-code", "Pair", pairCode),
       }),
       ui.row({
-        key = "pair-back", height = 44, align = "center", justify = "center", radius = 14,
+        key = "pair-back", height = 46, align = "center", justify = "center", radius = 14,
         fill = c.layer,
         onClick = function() qrRows = nil; note = nil; render() end,
       }, { ui.label({ text = "Back", fontSize = 14, color = c.ink, fontWeight = "medium" }) }),
@@ -202,44 +207,77 @@ local function render()
 
   local items = {
     header,
-    section("PHONE"),
-    grid(
-      tile("mirror", "device-mobile", "Phone screen", "See and control phone",
-        bridge .. " " .. mirrorCmd, "Whole phone in a window you can click and type in",
-        "Phone screen open — click it to control"),
-      tile("apps", "layout-grid", "Phone apps", "Add apps to launcher",
-        bridge .. " apps --menu", "Each phone app opens in its own window from the launcher",
-        "Phone apps added to launcher")),
-    grid(
-      tile("ring", "bell", "Ring phone", "Find it", bridge .. " ring", nil,
-        "Phone is ringing"),
-      tile("bridge-app", "settings", "Bridge app", "Open on phone",
-        bridge .. " app Bridge",
-        "Opens the Bridge app itself, for its settings: control, notifications, clipboard",
-        "Bridge app open")),
+    -- Primary pair: mirror takes the width, ring sits beside it.
+    ui.row({ gap = 8, align = "center" }, {
+      ui.row({
+        key = "mirror", height = 54, paddingH = 16, align = "center", gap = 11, flexGrow = 1,
+        fill = c.accent, radius = 16,
+        tooltip = "Whole phone in a window you can click and type in",
+        onClick = function()
+          run("Phone screen", bridge .. " " .. mirrorCmd, "Phone screen open — click it to control")
+        end,
+      }, {
+        ui.glyph({ name = "device-mobile", size = 22, color = c.onAccent }),
+        ui.column({ gap = 1 }, {
+          ui.label({ text = "Phone screen", fontSize = 15, color = c.onAccent, fontWeight = "bold" }),
+          ui.label({ text = "See and control your phone", fontSize = 12, color = c.onAccent }),
+        }),
+      }),
+      ui.row({
+        key = "ring", width = 132, height = 54, align = "center", justify = "center", gap = 8,
+        fill = c.layer, radius = 16, tooltip = "Make the phone ring so you can find it",
+        onClick = function() run("Ring phone", bridge .. " ring", "Phone is ringing") end,
+      }, {
+        ui.glyph({ name = "bell", size = 19, color = c.ink }),
+        ui.label({ text = "Ring", fontSize = 14, color = c.ink, fontWeight = "medium" }),
+      }),
+    }),
   }
   if state.input then
-    table.insert(items, tile("disarm", "mouse-off", "Stop phone input", "Input is armed",
-      bridge .. " disarm", nil, "Phone input stopped"))
+    table.insert(items, ui.row({
+      key = "disarm", height = 46, paddingH = 14, align = "center", gap = 11,
+      fill = c.layer, radius = 14, tooltip = "Stop sending this laptop's mouse and keyboard to the phone",
+      onClick = function() run("Stop phone input", bridge .. " disarm", "Phone input stopped") end,
+    }, {
+      ui.glyph({ name = "mouse-off", size = 18, color = c.accent }),
+      ui.label({ text = "Stop phone input", fontSize = 14, color = c.ink, fontWeight = "medium" }),
+      ui.spacer({ flexGrow = 1 }),
+      ui.label({ text = "Armed now", fontSize = 12, color = c.muted }),
+    }))
   end
 
-  table.insert(items, section("SEND"))
-  table.insert(items, grid(
-    tile("send", "upload", "Send files", "Files to phone",
-      "bash -c 'files=$(zenity --file-selection --multiple --separator=\"\\n\" --title=\"Send to phone\") || exit 0; "
-        .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'",
-      nil, "Files sent to phone"),
-    tile("share", "clipboard", "Share clipboard", "Text to phone",
-      "bash -c 'text=$(wl-paste -n) || exit 1; [ -n \"$text\" ] || exit 1; "
-        .. "printf %s \"$text\" | " .. bridge .. " share'",
-      "Copy text first, then tap this", "Clipboard sent to phone")))
-  table.insert(items, grid(
-    tile("shot", "camera", "Screenshot", "Phone to clipboard", bridge .. " shot", nil,
-      "Screenshot copied to clipboard"),
-    tile("install", "package", "Install APK", "On the phone",
-      "bash -c 'apk=$(zenity --file-selection --title=\"Install APK on phone\" "
-        .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'",
-      nil, "APK installed on phone")))
+  table.insert(items, ui.row({ gap = 12, align = "start" }, {
+    group("Send to phone", {
+      row("send", "upload", "Send files", "Files to phone",
+        "bash -c 'files=$(zenity --file-selection --multiple --separator=\"\\n\" --title=\"Send to phone\") || exit 0; "
+          .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'",
+        nil, "Files sent to phone"),
+      row("share", "clipboard", "Share clipboard", "Copied text to phone",
+        "bash -c 'text=$(wl-paste -n) || exit 1; [ -n \"$text\" ] || exit 1; "
+          .. "printf %s \"$text\" | " .. bridge .. " share'",
+        "Copy text first, then tap this", "Clipboard sent to phone"),
+      row("install", "package", "Install APK", "On the phone",
+        "bash -c 'apk=$(zenity --file-selection --title=\"Install APK on phone\" "
+          .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'",
+        nil, "APK installed on phone"),
+      row("shot", "camera", "Screenshot", "Phone to clipboard", bridge .. " shot", nil,
+        "Screenshot copied to clipboard"),
+    }),
+    group("On the phone", {
+      row("apps", "layout-grid", "Phone apps", "Add apps to launcher",
+        bridge .. " apps --menu", "Each phone app opens in its own window from the launcher",
+        "Phone apps added to launcher"),
+      row("bridge-app", "settings", "Bridge app", "Open on phone",
+        bridge .. " app Bridge",
+        "Opens the Bridge app itself, for its settings: control, notifications, clipboard",
+        "Bridge app open"),
+      row("remove-apps", "layout-grid-remove", "Clear launcher apps", "Remove phone apps",
+        bridge .. " apps --no-menu", nil, "Phone apps removed from launcher"),
+      row("restart", "refresh", "Restart daemon", "Bridge service",
+        "systemctl --user restart bridge", nil, "Bridge daemon restarted"),
+    }),
+  }))
+
   table.insert(items, ui.row({ align = "center", gap = 8 }, {
     field("address", address, "Link or :3000 to open on phone",
       function(value) address = value end,
@@ -252,45 +290,44 @@ local function render()
   }))
 
   if state.paired == false then
-  table.insert(items, section("PAIRING"))
-  table.insert(items, ui.row({ gap = 8, align = "center" }, {
-    ui.row({
-      key = "pair", height = 46, paddingH = 10, align = "center", gap = 10, flexGrow = 1,
-      fill = c.layer, radius = 14, tooltip = "Pair wireless debugging with a QR code",
-      onClick = pair,
-    }, {
+    table.insert(items, ui.row({ gap = 8, align = "center" }, {
       ui.row({
-        width = 32, height = 32, align = "center", justify = "center", radius = 10, fill = c.layer2,
-      }, { ui.glyph({ name = "qrcode", size = 17, color = c.ink }) }),
-      ui.column({ gap = 1 }, {
+        key = "pair", height = 46, paddingH = 14, align = "center", gap = 11, flexGrow = 1,
+        fill = c.layer, radius = 14, tooltip = "Pair wireless debugging with a QR code",
+        onClick = pair,
+      }, {
+        ui.glyph({ name = "qrcode", size = 18, color = c.accent }),
         ui.label({ text = "Pair with QR", fontSize = 14, color = c.ink, fontWeight = "medium" }),
-        ui.label({ text = "Scan with phone", fontSize = 11, color = c.muted }),
       }),
-    }),
-    field("code", code, "Six-digit code",
-      function(value) code = value end, pairCode),
-    button("pair-code", "Pair", pairCode),
-  }))
-  end
-
-  table.insert(items, section("MORE"))
-  table.insert(items, grid(
-    tile("logs", "terminal", "Phone logs", "In a terminal", "kitty -e " .. bridge .. " logs"),
-    tile("shell", "terminal-2", "Phone shell", "In a terminal", "kitty -e " .. bridge .. " shell")))
-  table.insert(items, grid(
-    tile("remove-apps", "layout-grid-remove", "Clear launcher apps", "Remove phone apps",
-      bridge .. " apps --no-menu", nil, "Phone apps removed from launcher"),
-    tile("restart", "refresh", "Restart daemon", "Bridge service",
-      "systemctl --user restart bridge", nil, "Bridge daemon restarted")))
-  if not state.input then
-    table.insert(items, ui.label({
-      text = "Mirror options are in Noctalia plugin settings for Bridge. "
-        .. "Wireless debugging is paired to this laptop only; turn it off on public Wi-Fi.",
-      fontSize = 11, color = c.muted, maxLines = 2,
+      field("code", code, "Six-digit code",
+        function(value) code = value end, pairCode),
+      button("pair-code", "Pair", pairCode),
+    }))
+  elseif not state.input then
+    local function utility(key, icon, text, cmd, done)
+      return ui.row({
+        key = key, height = 38, align = "center", justify = "center", gap = 7, flexGrow = 1,
+        fill = c.layer, radius = 12, onClick = function() run(text, cmd, done) end,
+      }, {
+        ui.glyph({ name = icon, size = 15, color = c.muted }),
+        ui.label({ text = text, fontSize = 13, color = c.ink, fontWeight = "medium" }),
+      })
+    end
+    table.insert(items, ui.row({ gap = 8, align = "center" }, {
+      utility("logs", "terminal", "Phone logs", "kitty -e " .. bridge .. " logs"),
+      utility("shell", "terminal-2", "Phone shell", "kitty -e " .. bridge .. " shell"),
     }))
   end
 
-  panel.render(ui.column({ padding = 16, gap = 6, fill = c.base, radius = 20, clip = true }, items))
+  table.insert(items, ui.spacer({ flexGrow = 1 }))
+  if not state.input then
+    table.insert(items, ui.label({
+      text = "Mirror options live in plugin settings. Turn wireless debugging off on public Wi-Fi.",
+      fontSize = 12, color = c.muted, maxLines = 2,
+    }))
+  end
+
+  panel.render(ui.column({ padding = 18, gap = 10, fill = c.base, radius = 20, clip = true, flexGrow = 1 }, items))
 end
 
 function onOpen()
