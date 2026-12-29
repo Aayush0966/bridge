@@ -10,6 +10,23 @@ Scan one code, approve with your fingerprint, and the two work as one. Copy on t
 
 The phone can also control a Linux media player, act as a trackpad, or share audio and camera. Developers get `bridge install`, `open`, `logs`, `shell` and `run` from the terminal. Showing the phone screen uses `adb` and `scrcpy`, and needs one extra scan the first time. The website remains an interactive simulation.
 
+## Sambat for Noctalia v5
+
+Click the Sambat bar widget to see the month, both dates, Kathmandu sunrise tithi and your events. The plugin uses the [Sambat website](https://github.com/Aayush0966/sambat)'s 24 seasonal landscape illustrations, month data and 2083 BS festival guide. It works offline.
+
+![Illustrative panel layouts for BS, AD and the event editor](docs/sambat-panel.jpg)
+
+*Preview rendered from the plugin controls with sample data. The shell supplies the final fonts, input styling and spacing.*
+
+The Linux installer includes the plugin. To install just the plugin on Noctalia with plugin API 52 or newer, run `bash linux/noctalia/install.sh 5`, enable Bridge in Plugins and add Sambat to your bar. The bar and panel have separate script settings. Choose AD or BS for the bar in widget settings.
+
+- Switch **BS / AD** without changing the selected day. Click the month name to browse the illustrated year. The display button cycles through system, dark and light.
+- Choose a date and **Add event**. Type a title and press Enter to save an all-day event. For a timed event, use a preset or enter a 24-hour time. Use Ctrl+Enter to save from notes.
+- Click a saved event to edit it. Use the date arrows to move it, or click Delete and confirm. Events stay in `events.json` in Noctalia’s plugin data directory. They are independent of browser storage.
+- The month table covers 2000–2090 BS. Years after 2083 are projections. The festival guide covers 2083 BS only.
+
+For plugin development, run `noctalia plugins lint linux/noctalia/v5` and `bash tests/sambat.sh` with the Luau CLI on your path. The tests use in-memory data and leave your calendar alone.
+
 ## Build
 
 Use JDK 21 on Linux and Node 22+ for tests. For Android, point `ANDROID_HOME` to a local SDK with Platform 35 and Build Tools 35.0.0.
