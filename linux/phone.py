@@ -285,10 +285,9 @@ class Phone:
                   if a.split('=')[0] in known]
         args = args + control + smooth + [a for a in optional if a.split('=')[0] in known]
         # UHID is a relative, captured mouse: Android's pointer acceleration
-        # on top of raw counts makes it jumpy, so calm the phone pointer and
-        # scale SDL's relative motion down, centred so capture never warps.
-        self.adb('shell', 'settings', 'put', 'system', 'pointer_speed', '-2')
-        env = {**os.environ, 'SDL_MOUSE_RELATIVE_SPEED_SCALE': '0.65',
+        # on top of raw counts makes it jumpy, so scale SDL's relative motion
+        # down, centred so capture never warps.
+        env = {**os.environ, 'SDL_MOUSE_RELATIVE_SPEED_SCALE': '0.5',
                'SDL_MOUSE_RELATIVE_MODE_CENTER': '1',
                'SDL_MOUSE_RELATIVE_WARP_MOTION': '1'}
         STATE.mkdir(parents=True, exist_ok=True)
