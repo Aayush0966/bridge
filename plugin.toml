@@ -1,0 +1,29 @@
+id = "lowkeybuilds/bridge"
+name = "Bridge"
+version = "1.0.0"
+plugin_api = 24
+author = "Lowkey Builds"
+license = "MIT"
+dependencies = []
+icon = "device-mobile"
+description = "Paired phone, battery, transfers and remote input status, plus today's Nepali date in the bar."
+tags = ["system"]
+
+[[widget]]
+id = "phone"
+entry = "phone.luau"
+
+[[widget]]
+id = "sambat"
+entry = "sambat.luau"
+
+  [[widget.setting]]
+  key = "script"
+  type = "select"
+  label_key = "settings.script.label"
+  description_key = "settings.script.description"
+  default = "english"
+  options = [
+    { value = "english", label_key = "settings.script.english" },
+    { value = "nepali", label_key = "settings.script.nepali" },
+  ]
