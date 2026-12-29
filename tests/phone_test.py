@@ -44,6 +44,10 @@ elif tool == 'adb':
         sys.exit(0 if ok else 1)
     elif a[0] == 'connect':
         save(devices=sorted({*world['devices'], a[1]}))
+    elif a[2:5] == ['shell', 'input', 'motionevent']:
+        if not world.get('inject'):
+            print('java.lang.SecurityException: INJECT_EVENTS', file=sys.stderr)
+            sys.exit(255)
     elif a[2:4] == ['shell', 'getprop']:
         mine = a[1].startswith('192.168.1.9') or a[1] == 'USB1'
         print({'ro.serialno': 'SER1' if mine else 'OTHER',
@@ -197,6 +201,16 @@ class PhoneTest(unittest.TestCase):
         self.assertIn('x = 341, y = 757', sent)
         self.assertIn('x = 650, y = 92', sent)
         self.assertIn('window.pin({ window = "address:0xabc", action = "on" })', sent)
+
+    def test_absolute_mouse_when_the_phone_allows_injection(self):
+        # Xiaomi with "USB debugging (Security Settings)" on: probe passes,
+        # so scrcpy gets the smooth absolute SDK mouse instead of UHID.
+        self.linked()
+        self.world(inject=True)
+        self.phone('mirror')
+        args = self.calls('scrcpy')[-1]
+        self.assertIn('--mouse=sdk', args)
+        self.assertIn('--keyboard=sdk', args)
 
     def test_older_hyprland_uses_classic_dispatchers(self):
         self.linked()

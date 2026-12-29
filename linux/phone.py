@@ -275,10 +275,16 @@ class Phone:
             return
         # Flags differ between scrcpy releases, so only use the ones this build knows.
         known = run('scrcpy', '--help')[0]
-        # UHID mouse/keyboard, not SDK injection: Xiaomi blocks injected input
-        # unless "USB debugging (Security Settings)" is on, which left the
-        # mirror view-only. A virtual HID device needs no such permission.
-        control = [a for a in ('--mouse=uhid', '--keyboard=uhid') if a.split('=')[0] in known]
+        # Absolute SDK mouse is smoothest (laptop cursor = phone cursor), but
+        # Xiaomi blocks injected input unless "USB debugging (Security
+        # Settings)" is on. Probe with a harmless off-screen MOVE: success
+        # means SDK, INJECT_EVENTS refusal means UHID virtual HID instead.
+        # Auto-detected every launch, so enabling that setting + reboot
+        # upgrades the mouse with no Bridge change.
+        _, blocked = self.adb('shell', 'input', 'motionevent', 'MOVE', '-10', '-10')
+        mode = 'uhid' if blocked else 'sdk'
+        control = [a for a in (f'--mouse={mode}', f'--keyboard={mode}')
+                   if a.split('=')[0] in known]
         # Smooth over Wi-Fi: cap capture at 60fps and 6Mbit/s instead of the
         # phone's full refresh rate at full resolution.
         smooth = [a for a in ('--max-fps=60', '--video-bit-rate=6M')
@@ -287,7 +293,7 @@ class Phone:
         # UHID is a relative, captured mouse: Android's pointer acceleration
         # on top of raw counts makes it jumpy, so scale SDL's relative motion
         # down, centred so capture never warps.
-        env = {**os.environ, 'SDL_MOUSE_RELATIVE_SPEED_SCALE': '0.5',
+        env = {**os.environ, 'SDL_MOUSE_RELATIVE_SPEED_SCALE': '0.35',
                'SDL_MOUSE_RELATIVE_MODE_CENTER': '1',
                'SDL_MOUSE_RELATIVE_WARP_MOTION': '1'}
         STATE.mkdir(parents=True, exist_ok=True)
