@@ -162,7 +162,7 @@ end
 local function panorama(month)
 	local slug = names.month(mode, month, false):lower()
 	return ui.image({ key = "landscape", path = "months/" .. slug .. ".webp",
-		width = 424, height = 68, radius = 16, fit = "cover" })
+		width = 424, height = 56, radius = 16, fit = "cover" })
 end
 
 local function rangeText(first, last)
@@ -272,7 +272,7 @@ local function grid(first, last)
 	local start = first - (first + 4) % 7
 	local markers = events.markers()
 	local weeks = math.max(5, math.ceil((last - start + 1) / 7))
-	local height = if weeks == 5 then 40 else 34
+	local height = if weeks == 5 then 38 else 32
 	for week = 0, weeks - 1 do
 		local cells = {}
 		for col = 0, 6 do
@@ -478,7 +478,7 @@ end
 
 local function calendar(year, month)
 	local first, last = dates.month_range(year, month, mode)
-	return ui.column({ key = "calendar", gap = 8, flexGrow = 1 }, {
+	return ui.column({ key = "calendar", gap = 6, flexGrow = 1 }, {
 		panorama(month),
 		ui.row({ gap = 6, align = "center" }, {
 			label(rangeText(first, last), 14, colors.muted, "medium", 260), space(),
@@ -501,7 +501,7 @@ render = function(dir)
 		table.insert(children, topBar(year, month))
 		table.insert(children, if pickYear then monthPicker(year, month) else calendar(year, month))
 	end
-	tree = ui.column({ padding = 12, gap = 8, fill = colors.base, radius = 20, clip = true }, children)
+	tree = ui.column({ padding = 12, gap = 8, fill = colors.base, radius = 20, clip = true, flexGrow = 1 }, children)
 	if dir ~= nil then
 		moving, direction, elapsed = children[#children], dir, 0
 		panel.setNeedsFrameTick(true)
