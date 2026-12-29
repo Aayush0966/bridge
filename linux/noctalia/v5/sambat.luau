@@ -48,9 +48,20 @@ local function render()
 	local bs_text = to_devanagari(bs_day) .. " " .. MONTHS_NEPALI[bs_month] .. " " .. to_devanagari(bs_year)
 	local en_text = WEEKDAYS[now.wday] .. ", " .. now.day .. " " .. MONTHS_EN[now.month] .. " " .. now.year
 	local bs_latin = bs_day .. " " .. MONTHS_LATIN[bs_month] .. " " .. bs_year
+	-- "script" is the widget setting (plugin.toml): "english" (default) shows
+	-- the date in Latin letters, "nepali" in Devanagari. Read it on every
+	-- render so a settings change applies on the next tick. If the host has
+	-- no such setting, fall back to English so the bar never goes blank.
+	local getConfig = noctalia.getConfig
+	local script = (getConfig and getConfig("script")) or "english"
 	barWidget.setGlyph("calendar")
-	barWidget.setText(bs_text)
-	barWidget.setTooltip(en_text .. " · " .. bs_latin)
+	if script == "nepali" then
+		barWidget.setText(bs_text)
+		barWidget.setTooltip(en_text .. " · " .. bs_latin)
+	else
+		barWidget.setText(bs_latin)
+		barWidget.setTooltip(en_text .. " · " .. bs_text)
+	end
 end
 
 -- The date only changes at midnight; re-check once a minute.
