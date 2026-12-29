@@ -153,6 +153,21 @@ local today_year, today_month, today_day = 2083, 9, 14
 local form_title, form_category, form_time, form_notes = "", "personal", "", ""
 local form_gen = 0
 
+-- Tithi is deterministic per date: cache it so repeat renders (select a day,
+-- go back to a month) cost nothing. The first render of a month still
+-- computes each day once, but the date conversions that used to dominate
+-- the render are now prefix-sum lookups, so a render stays well inside
+-- Noctalia's 25 ms per-callback budget.
+local tithi_cache = {}
+local function tithi_for(iso)
+	local cached = tithi_cache[iso]
+	if cached == nil then
+		cached = tithi_mod.sunriseTithi(iso)
+		tithi_cache[iso] = cached
+	end
+	return cached
+end
+
 local function get_script()
 	local getConfig = noctalia.getConfig
 	local script = (getConfig and getConfig("script")) or "english"
@@ -274,9 +289,11 @@ local function render()
 		local in_month = bm == viewed_month and by == viewed_year
 		local is_today = by == today_year and bm == today_month and bd == today_day
 		local is_selected = by == sel_year and bm == sel_month and bd == sel_day
-		local day_fests = festivals_mod.festivals_on(by, bm, bd)
-		local day_events = events_mod.on_date(iso)
-		local tt = tithi_mod.sunriseTithi(iso)
+		-- Adjacent-month days are dimmed bare numbers, like the site: no
+		-- festival tags, no event stars, no moon discs, so skip that work.
+		local day_fests = if in_month then festivals_mod.festivals_on(by, bm, bd) else {}
+		local day_events = if in_month then events_mod.on_date(iso) else {}
+		local tt = if in_month then tithi_for(iso) else { t = -1, waning = false }
 
 		local day_color = fg
 		if is_selected then
@@ -362,7 +379,7 @@ local function render()
 	local sel_ay, sel_am, sel_ad = dates.bs_to_ad(sel_year, sel_month, sel_day)
 	local sel_iso = iso_of(sel_ay, sel_am, sel_ad)
 	local sel_dow = weekday_of(sel_ay, sel_am, sel_ad)
-	local sel_tt = tithi_mod.sunriseTithi(sel_iso)
+	local sel_tt = tithi_for(sel_iso)
 	local sel_fests = festivals_mod.festivals_on(sel_year, sel_month, sel_day)
 	local sel_events = events_mod.on_date(sel_iso)
 
