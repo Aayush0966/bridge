@@ -56,7 +56,8 @@ local function render()
       end)
   end
 
-  -- One list row inside a group: glyph, title, chevron. Hint lives in tooltip.
+  -- One list row inside a group: glyph and title. No chevron: these rows
+  -- run an action directly, they do not open a submenu. Hint in tooltip.
   local function row(key, icon, text, hint, cmd, tip, done)
     return ui.row({
       key = key, height = 45, paddingH = 14, align = "center", gap = 12,
@@ -65,8 +66,6 @@ local function render()
     }, {
       ui.glyph({ name = icon, size = 18, color = c.muted }),
       ui.label({ text = text, fontSize = 14, maxLines = 1, color = c.ink, fontWeight = "medium" }),
-      ui.spacer({ flexGrow = 1 }),
-      ui.glyph({ name = "chevron-right", size = 15, color = c.line }),
     })
   end
 

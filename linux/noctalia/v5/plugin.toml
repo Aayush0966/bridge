@@ -42,8 +42,8 @@ entry = "sambat.luau"
 [[panel]]
 id = "calendar"
 entry = "calendar.luau"
-width = 532
-height = 680
+width = 448
+height = 584
 placement = "attached"
 position = "auto"
 open_near_click = true

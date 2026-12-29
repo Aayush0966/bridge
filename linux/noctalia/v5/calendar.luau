@@ -134,7 +134,7 @@ local function topBar(year, month)
 			pickYear = if pickYear then nil else year
 			render(0)
 		end, tooltip = tr("Choose month and year", "महिना र वर्ष छान्नुहोस्"),
-	}, { label(title, 23, colors.ink, "bold"), glyph(if pickYear then "chevron-up" else "chevron-down", colors.muted, 16) })
+	}, { label(title, 20, colors.ink, "bold"), glyph(if pickYear then "chevron-up" else "chevron-down", colors.muted, 16) })
 	local switches = {}
 	for _, system in { "BS", "AD" } do
 		local active = mode == system
@@ -162,7 +162,7 @@ end
 local function panorama(month)
 	local slug = names.month(mode, month, false):lower()
 	return ui.image({ key = "landscape", path = "months/" .. slug .. ".webp",
-		width = 504, height = 100, radius = 16, fit = "cover" })
+		width = 424, height = 68, radius = 16, fit = "cover" })
 end
 
 local function rangeText(first, last)
@@ -210,12 +210,12 @@ local function monthPicker(year, month)
 			local active = year == pickYear and month == m
 			local offset = (pickYear - year) * 12 + m - month
 			table.insert(cells, ui.column({
-				key = "month-" .. m, width = 162, gap = 4, padding = 5, radius = 12, align = "center",
+				key = "month-" .. m, width = 134, gap = 4, padding = 5, radius = 12, align = "center",
 				fill = if active then colors.accent else colors.layer, opacity = if available then 1 else 0.35,
 				onClick = if available then function() choose(dates.shift(selected, offset, mode), 0) end else nil,
 			}, {
 				ui.image({ path = "months/" .. names.month(mode, m, false):lower() .. ".webp",
-					width = 152, height = 56, fit = "cover", radius = 9 }),
+					width = 124, height = 42, fit = "cover", radius = 9 }),
 				label(names.month(mode, m, ne), 14, if active then colors.contrast else colors.ink, "medium"),
 			}))
 		end
@@ -226,7 +226,7 @@ local function monthPicker(year, month)
 end
 
 local function dayCell(day, inMonth, saturday, marked, height)
-	local props = { key = "day-" .. day, width = 70, height = height, radius = 12,
+	local props = { key = "day-" .. day, width = 58, height = height, radius = 12,
 		align = "center", justify = "center", gap = 2, fill = "#00000000" }
 	if day < dates.first_day or day > dates.last_day then return ui.column(props, {}) end
 	local _, _, primary = dates.from_day(day, mode)
@@ -265,14 +265,14 @@ end
 local function grid(first, last)
 	local rows, titles = {}, {}
 	for i, name in (if ne then weekdaysNe else weekdays) do
-		table.insert(titles, ui.row({ width = 70, justify = "center", align = "center" },
+		table.insert(titles, ui.row({ width = 58, justify = "center", align = "center" },
 			{ label(name, 12, if i == 7 then colors.accent else colors.muted, "medium") }))
 	end
 	table.insert(rows, ui.row({ height = 22, gap = 2, justify = "center" }, titles))
 	local start = first - (first + 4) % 7
 	local markers = events.markers()
 	local weeks = math.max(5, math.ceil((last - start + 1) / 7))
-	local height = if weeks == 5 then 48 else 40
+	local height = if weeks == 5 then 40 else 34
 	for week = 0, weeks - 1 do
 		local cells = {}
 		for col = 0, 6 do
@@ -307,14 +307,14 @@ local function agenda()
 			onClick = function() edit(event) end, tooltip = tr("Edit event", "सम्पादन गर्नुहोस्"),
 		}, {
 			dot(categoryColors[event.category], 8), label(time, 12, colors.muted),
-			label(event.title, 14, colors.ink, "medium", 242), space(),
+			label(event.title, 14, colors.ink, "medium", 190), space(),
 			label(tr(cat.en, cat.ne), 12, colors.muted), glyph("chevron-right", colors.muted, 14),
 		}))
 	end
 	for _, f in festivals.festivals_on(dates.from_day(selected, "BS")) do
 		table.insert(items, ui.column({ gap = 4, padding = 10, radius = 10, fill = colors.layer }, {
 			label(tr(f.en, f.ne), 14, colors.accent, "bold"),
-			ui.label({ text = tr(f.text, f.textNe), fontSize = 13, maxWidth = 458, maxLines = 6, color = colors.ink }),
+			ui.label({ text = tr(f.text, f.textNe), fontSize = 13, maxWidth = 382, maxLines = 6, color = colors.ink }),
 		}))
 	end
 	if not readable then
@@ -328,7 +328,7 @@ local function agenda()
 	local dayName = (if ne then weekdaysNe else weekdays)[(selected + 4) % 7 + 1]
 	local head = {
 		ui.column({ gap = 3 }, {
-			label(title, 15, colors.ink, "bold", 346),
+			label(title, 14, colors.ink, "bold", 304),
 			ui.row({ gap = 6, align = "center" }, {
 				glyph(if lunar.t == 15 then "circle" else "moon", colors.accent, 15),
 				label(dayName .. "  ·  " .. lunarText, 13, colors.muted),
@@ -446,7 +446,7 @@ local function editor()
 	table.insert(footer, space())
 	table.insert(footer, action("cancel", nil, tr("Cancel", "रद्द"), cancel, "soft"))
 	table.insert(footer, action("save", "check", tr("Save event", "सेभ गर्नुहोस्"), save, "primary"))
-	return ui.column({ key = "editor", flexGrow = 1, gap = 14 }, {
+	return ui.column({ key = "editor", flexGrow = 1, gap = 10 }, {
 		ui.row({ gap = 10, align = "center" }, {
 			action("back", "arrow-left", nil, cancel, "soft", tr("Back", "फर्कनुहोस्")),
 			label(if draft.id then tr("Edit event", "सम्पादन गर्नुहोस्") else tr("New event", "नयाँ कार्यक्रम"), 21, colors.ink, "bold"),
@@ -454,7 +454,7 @@ local function editor()
 		panorama(month),
 		ui.row({ gap = 8, align = "center" }, {
 			glyph("calendar", colors.accent),
-			label(dateText(eventDay, mode) .. "  ·  " .. dateText(eventDay, other()), 15, colors.ink, "medium", 372),
+			label(dateText(eventDay, mode) .. "  ·  " .. dateText(eventDay, other()), 15, colors.ink, "medium", 312),
 			space(),
 			action("earlier", "chevron-left", nil, function() moveDay(-1) end, "soft", tr("Previous day", "अघिल्लो दिन")),
 			action("later", "chevron-right", nil, function() moveDay(1) end, "soft", tr("Next day", "अर्को दिन")),
@@ -481,7 +481,7 @@ local function calendar(year, month)
 	return ui.column({ key = "calendar", gap = 8, flexGrow = 1 }, {
 		panorama(month),
 		ui.row({ gap = 6, align = "center" }, {
-			label(rangeText(first, last), 14, colors.muted, "medium", 314), space(),
+			label(rangeText(first, last), 14, colors.muted, "medium", 260), space(),
 			arrow(-1, false),
 			action("today", nil, tr("Today", "आज"), function() choose(today, 0) end, "soft"),
 			arrow(1, false),
@@ -501,7 +501,7 @@ render = function(dir)
 		table.insert(children, topBar(year, month))
 		table.insert(children, if pickYear then monthPicker(year, month) else calendar(year, month))
 	end
-	tree = ui.column({ padding = 14, gap = 10, fill = colors.base, radius = 20, clip = true }, children)
+	tree = ui.column({ padding = 12, gap = 8, fill = colors.base, radius = 20, clip = true }, children)
 	if dir ~= nil then
 		moving, direction, elapsed = children[#children], dir, 0
 		panel.setNeedsFrameTick(true)
