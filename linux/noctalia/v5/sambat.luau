@@ -74,5 +74,5 @@ function update()
 end
 
 function onClick()
-	render()
+	noctalia.togglePanel("lowkeybuilds/bridge:calendar")
 end

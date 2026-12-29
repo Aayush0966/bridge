@@ -27,3 +27,23 @@ entry = "sambat.luau"
     { value = "english", label_key = "settings.script.english" },
     { value = "nepali", label_key = "settings.script.nepali" },
   ]
+
+[[panel]]
+id = "calendar"
+entry = "calendar.luau"
+width = 560
+height = 720
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+  [[panel.setting]]
+  key = "script"
+  type = "select"
+  label_key = "settings.script.label"
+  description_key = "settings.script.description"
+  default = "english"
+  options = [
+    { value = "english", label_key = "settings.script.english" },
+    { value = "nepali", label_key = "settings.script.nepali" },
+  ]
