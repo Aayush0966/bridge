@@ -473,13 +473,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  </div>
  <div class="guideBody">
   <div id="build">
-   <a class="buildLink" href="https://github.com/Aayush0966/bridge/actions/runs/52397773634" target="_blank" rel="noopener">Open GitHub build</a>
-   <p>Sign in to GitHub. Under <strong>Artifacts</strong>, select <strong>bridge-clients</strong> and unzip it. This test build includes both installers.</p>
+   <p><a class="buildLink" href="https://dl.lowkeybuilds.dev/bridge.apk">Download Bridge for Android</a> (APK, 1 MB)</p>
+   <p><a class="buildLink" href="https://dl.lowkeybuilds.dev/bridge-hyprland.tar.gz">Download Bridge for Linux</a> (Hyprland, 1.1 MB)</p>
+   <p>Direct downloads, no account needed. Get both, then follow the steps below.</p>
   </div>
   <section id="linuxSteps">
    <h3>CachyOS with Hyprland</h3>
-   <p>Open a terminal in the folder containing <strong>Bridge-Hyprland.tar.gz</strong> and run these commands.</p>
-   <div class="terminal"><button id="copyCmd" aria-label="Copy Linux commands"><span>Copy</span></button><code tabindex="0" id="cmd">tar -xzf Bridge-Hyprland.tar.gz
+   <p>Open a terminal in the folder containing <strong>bridge-hyprland.tar.gz</strong> and run these commands.</p>
+   <div class="terminal"><button id="copyCmd" aria-label="Copy Linux commands"><span>Copy</span></button><code tabindex="0" id="cmd">tar -xzf bridge-hyprland.tar.gz
 bash Bridge-Hyprland/linux/install.sh</code></div>
    <p class="note">Review the installer’s prompts. It may ask for your password to install missing packages and allow local connections on TCP port 42831.</p>
    <button class="primary next">Set up Android</button>
@@ -487,7 +488,7 @@ bash Bridge-Hyprland/linux/install.sh</code></div>
   <section id="phoneSteps" hidden>
    <h3>Android 11 or newer</h3>
    <ol>
-    <li>On your phone, open <strong>Bridge.apk</strong> from the extracted ZIP. If you downloaded it on Linux, copy the APK to your phone over USB first.</li>
+    <li>On your phone, open the downloaded <strong>bridge.apk</strong>. If you downloaded it on Linux, copy the APK to your phone over USB first.</li>
     <li>If prompted, allow your file manager to install apps from this source. Tap <strong>Install</strong>. You can turn that permission off afterwards.</li>
     <li>Open Bridge and follow the notification and background prompts to stay connected.</li>
    </ol>
@@ -896,13 +897,6 @@ copyCommand.onclick=async()=>{
  copyCommand.innerHTML=success?icons.check+'Copied':'Selected';
  notice=setTimeout(()=>copyCommand.innerHTML=icons.copy+'Copy',2200);
 };
-// The verified test artifact has a limited retention period.
-if(Date.now()>=Date.parse('2027-03-28T22:19:33Z')){
- const link=$('.buildLink');
- link.href=$('.guideBody footer a').href;
- link.textContent='Open GitHub builds';
- $('#build p').innerHTML='Sign in to GitHub and open a successful build from a trusted branch. Under <strong>Artifacts</strong>, download and unzip <strong>bridge-clients</strong> for both installers.';
-}
 
 let received=false;
 function setChapter(i){
