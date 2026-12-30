@@ -8,7 +8,7 @@ local moon = require("./tithi.luau")
 
 local weekdays = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local weekdaysNe = { "आइत", "सोम", "मंगल", "बुध", "बिही", "शुक्र", "शनि" }
--- Muted seasonal accents for ink on paper / ink on slate.
+-- Muted seasonal accents, on the shared Bridge petrol-teal ground.
 local accents = {
 	BS = {
 		{ "#99442b", "#ffb48c" }, { "#955215", "#ffc878" }, { "#426522", "#c4e994" },
@@ -52,11 +52,11 @@ local function palette(m)
 	local dark = theme == "dark" or (theme == "auto" and noctalia.isDarkMode())
 	local accent = accents[mode][m][if dark then 2 else 1]
 	if dark then
-		return { base = "#11161c", layer = "#1a222b", ink = "#eef4f9", muted = "#a7b6c4",
-			line = "#2c3844", accent = accent, contrast = "#101923", dark = true }
+		return { base = "#06333b", layer = "#0b424e", ink = "#eef7f4", muted = "#a9c8c6",
+			line = "#1a5f6e", accent = accent, contrast = "#06333b", dark = true }
 	end
-	return { base = "#f7fafc", layer = "#e9eff4", ink = "#182635", muted = "#526575",
-		line = "#d3dee8", accent = accent, contrast = "#ffffff", dark = false }
+	return { base = "#e7f2f0", layer = "#fbfefd", ink = "#07333d", muted = "#4e6f74",
+		line = "#bfd9d5", accent = accent, contrast = "#ffffff", dark = false }
 end
 
 local function remember()

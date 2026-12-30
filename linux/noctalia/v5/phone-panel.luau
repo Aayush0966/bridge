@@ -1,10 +1,12 @@
 --!nonstrict
 -- Bridge phone panel. The daemon and CLI do the work; this is only buttons + status.
--- Design: a quiet control center. Cool slate ground, mint only where it means
--- something (connected, the primary action), and actions as grouped list rows
--- with hairline dividers instead of a grid of identical tiles. Two columns of
--- groups so everything fits at once, no scrolling. Pairing QR replaces the
--- groups instead of pushing the panel taller.
+-- Design: a night crossing. Deep petrol-teal ground (the link between the two
+-- devices after dark), rose for the actions you reach for, and mint kept
+-- strictly for "live": connected, input armed, action feedback. Actions stay
+-- grouped list rows with hairline dividers instead of a grid of identical
+-- tiles. Two columns of groups so everything fits at once, no scrolling.
+-- Pairing QR replaces the groups instead of pushing the panel taller. The
+-- Sambat calendar shares this ground; its seasonal accent stays its own.
 local bridge = '"$HOME/.local/bin/bridge"'
 local state = {}
 local note = nil
@@ -14,11 +16,13 @@ local address = ""
 
 local function palette()
   if noctalia.isDarkMode() then
-    return { base = "#11161c", layer = "#1a222b", layer2 = "#232e39", ink = "#eef4f9",
-      muted = "#a7b6c4", line = "#2c3844", accent = "#7fd4c1", onAccent = "#0d201b" }
+    return { base = "#06333b", layer = "#0b424e", layer2 = "#125263", ink = "#eef7f4",
+      muted = "#a9c8c6", line = "#1a5f6e", accent = "#f3b7c8", onAccent = "#06333b",
+      glyph = "#e9a8bc", signal = "#5fd8ae" }
   end
-  return { base = "#f7fafc", layer = "#e9eff4", layer2 = "#dbe5ee", ink = "#182635",
-    muted = "#526575", line = "#d3dee8", accent = "#11675c", onAccent = "#ffffff" }
+  return { base = "#e7f2f0", layer = "#fbfefd", layer2 = "#cfe4e0", ink = "#07333d",
+    muted = "#4e6f74", line = "#bfd9d5", accent = "#b84a6b", onAccent = "#ffffff",
+    glyph = "#b84a6b", signal = "#0e7c5f" }
 end
 
 local function quote(text)
@@ -64,7 +68,7 @@ local function render()
       tooltip = tip or hint,
       onClick = function() run(text, cmd, done) end,
     }, {
-      ui.glyph({ name = icon, size = 18, color = c.muted }),
+      ui.glyph({ name = icon, size = 18, color = c.glyph }),
       ui.label({ text = text, fontSize = 14, maxLines = 1, color = c.ink, fontWeight = "medium" }),
     })
   end
@@ -133,7 +137,7 @@ local function render()
   local header = ui.row({ align = "center", gap = 12 }, {
     ui.row({
       width = 44, height = 44, align = "center", justify = "center", radius = 14,
-      fill = if online then c.accent else c.layer2,
+      fill = if online then c.signal else c.layer2,
     }, { ui.glyph({
       name = if state.input then "mouse" else "device-mobile", size = 22,
       color = if online then c.onAccent else c.muted,
@@ -141,14 +145,14 @@ local function render()
     ui.column({ gap = 1 }, {
       ui.label({ text = peer, fontSize = 18, maxLines = 1, color = c.ink, fontWeight = "bold" }),
       ui.label({ text = note or status, fontSize = 12, maxLines = 1,
-        color = if note then c.accent else c.muted }),
+        color = if note then c.signal else c.muted }),
     }),
     ui.spacer({ flexGrow = 1 }),
     ui.row({
       height = 30, paddingH = 12, align = "center", gap = 7, radius = 15, fill = c.layer,
     }, {
       ui.box({ width = 8, height = 8, radius = 4,
-        fill = if online then c.accent else c.muted }),
+        fill = if online then c.signal else c.muted }),
       ui.label({ text = if battery ~= "" then battery
         elseif online then "Online" else "Offline",
         fontSize = 12, color = c.ink, fontWeight = "medium" }),
@@ -227,7 +231,7 @@ local function render()
         fill = c.layer, radius = 16, tooltip = "Make the phone ring so you can find it",
         onClick = function() run("Ring phone", bridge .. " ring", "Phone is ringing") end,
       }, {
-        ui.glyph({ name = "bell", size = 19, color = c.ink }),
+        ui.glyph({ name = "bell", size = 19, color = c.glyph }),
         ui.label({ text = "Ring", fontSize = 14, color = c.ink, fontWeight = "medium" }),
       }),
     }),
@@ -238,7 +242,7 @@ local function render()
       fill = c.layer, radius = 14, tooltip = "Stop sending this laptop's mouse and keyboard to the phone",
       onClick = function() run("Stop phone input", bridge .. " disarm", "Phone input stopped") end,
     }, {
-      ui.glyph({ name = "mouse-off", size = 18, color = c.accent }),
+      ui.glyph({ name = "mouse-off", size = 18, color = c.signal }),
       ui.label({ text = "Stop phone input", fontSize = 14, color = c.ink, fontWeight = "medium" }),
       ui.spacer({ flexGrow = 1 }),
       ui.label({ text = "Armed now", fontSize = 12, color = c.muted }),
