@@ -41,7 +41,7 @@ local function render()
   if state.paired == false then status = "No phone paired yet" end
 
   -- Run and report the result in the header, so a click never looks dead:
-  -- "Share clipboard…" becomes "Clipboard sent to phone" (or the failure).
+  -- "Send copied text…" becomes "Text is on the phone" (or the failure).
   local function run(text, cmd, done)
     note = text .. "…"
     render()
@@ -61,16 +61,20 @@ local function render()
       end)
   end
 
-  -- One list row inside a group: glyph and title. No chevron: these rows
-  -- run an action directly, they do not open a submenu. Hint in tooltip.
+  -- One list row inside a group: glyph, title, and a plain subtitle that
+  -- says which way the thing moves, so nobody has to guess. No chevron:
+  -- these rows run an action directly, they do not open a submenu.
   local function row(key, icon, text, hint, cmd, tip, done)
     return ui.row({
-      key = key, height = 45, paddingH = 14, align = "center", gap = 12,
+      key = key, height = 54, paddingH = 14, align = "center", gap = 12,
       tooltip = tip or hint,
       onClick = function() run(text, cmd, done) end,
     }, {
       ui.glyph({ name = icon, size = 18, color = c.glyph }),
-      ui.label({ text = text, fontSize = 14, maxLines = 1, color = c.ink, fontWeight = "medium" }),
+      ui.column({ gap = 1 }, {
+        ui.label({ text = text, fontSize = 14, maxLines = 1, color = c.ink, fontWeight = "medium" }),
+        ui.label({ text = hint, fontSize = 11, maxLines = 1, color = c.muted }),
+      }),
     })
   end
 
@@ -250,40 +254,41 @@ local function render()
     }))
   end
 
+  -- Direction is the label: left column sends things to the phone, right
+  -- column brings things back to this laptop. Nothing here is a setting.
   table.insert(items, ui.row({ gap = 12, align = "start" }, {
-    group("Send to phone", {
-      row("send", "upload", "Send files", "Files to phone",
+    group("Laptop → phone", {
+      row("send", "upload", "Send files", "Pick files, they land on the phone",
         "bash -c 'files=$(zenity --file-selection --multiple --separator=\"\\n\" --title=\"Send to phone\") || exit 0; "
           .. "printf \"%s\\n\" \"$files\" | while IFS= read -r f; do " .. bridge .. " send \"$f\"; done'",
-        nil, "Files sent to phone"),
-      row("share", "clipboard", "Share clipboard", "Copied text to phone",
+        nil, "Files sent to the phone"),
+      row("share", "clipboard", "Send copied text", "Text copied here, paste it on the phone",
         "bash -c 'text=$(wl-paste -n) || exit 1; [ -n \"$text\" ] || exit 1; "
           .. "printf %s \"$text\" | " .. bridge .. " share'",
-        "Copy text first, then tap this", "Clipboard sent to phone"),
-      row("install", "package", "Install APK", "On the phone",
+        "Copy some text on the laptop first, then tap this",
+        "Text is on the phone — paste it there"),
+      row("install", "package", "Install APK", "Pick an .apk, it installs on the phone",
         "bash -c 'apk=$(zenity --file-selection --title=\"Install APK on phone\" "
           .. "--file-filter=\"APK | *.apk\") || exit 0; " .. bridge .. " install \"$apk\"'",
-        nil, "APK installed on phone"),
-      row("shot", "camera", "Screenshot", "Phone to clipboard", bridge .. " shot", nil,
-        "Screenshot copied to clipboard"),
+        nil, "APK installed on the phone"),
     }),
-    group("On the phone", {
-      row("apps", "layout-grid", "Phone apps", "Add apps to launcher",
-        bridge .. " apps --menu", "Each phone app opens in its own window from the launcher",
-        "Phone apps added to launcher"),
-      row("bridge-app", "settings", "Bridge app", "Open on phone",
-        bridge .. " app Bridge",
-        "Opens the Bridge app itself, for its settings: control, notifications, clipboard",
-        "Bridge app open"),
-      row("remove-apps", "layout-grid-remove", "Clear launcher apps", "Remove phone apps",
-        bridge .. " apps --no-menu", nil, "Phone apps removed from launcher"),
-      row("restart", "refresh", "Restart daemon", "Bridge service",
-        "systemctl --user restart bridge", nil, "Bridge daemon restarted"),
+    group("Phone → laptop", {
+      row("shot", "camera", "Phone screenshot", "Saved in Pictures here, ready to paste",
+        bridge .. " shot",
+        "Takes a screenshot of the phone and brings it to this laptop. Nothing is sent to the phone.",
+        "Screenshot saved in Pictures here — paste it anywhere"),
+      row("photo", "photo", "Latest phone photo", "Newest camera photo, saved here",
+        bridge .. " photo",
+        "Copies the newest camera photo from the phone to Pictures/Phone on this laptop",
+        "Latest photo saved in Pictures/Phone — paste it anywhere"),
+      row("apps", "layout-grid", "Phone apps", "Open phone apps from your launcher",
+        bridge .. " apps --menu", "Each phone app then opens in its own window from the launcher",
+        "Phone apps are in your launcher"),
     }),
   }))
 
   table.insert(items, ui.row({ align = "center", gap = 8 }, {
-    field("address", address, "Link or :3000 to open on phone",
+    field("address", address, "Open on phone: paste a link, or :3000 for a laptop site",
       function(value) address = value end,
       function()
         if address ~= "" then run("Opening on phone", bridge .. " open " .. quote(address), "Opened on phone") end
@@ -307,26 +312,12 @@ local function render()
         function(value) code = value end, pairCode),
       button("pair-code", "Pair", pairCode),
     }))
-  elseif not state.input then
-    local function utility(key, icon, text, cmd, done)
-      return ui.row({
-        key = key, height = 38, align = "center", justify = "center", gap = 7, flexGrow = 1,
-        fill = c.layer, radius = 12, onClick = function() run(text, cmd, done) end,
-      }, {
-        ui.glyph({ name = icon, size = 15, color = c.muted }),
-        ui.label({ text = text, fontSize = 13, color = c.ink, fontWeight = "medium" }),
-      })
-    end
-    table.insert(items, ui.row({ gap = 8, align = "center" }, {
-      utility("logs", "terminal", "Phone logs", "kitty -e " .. bridge .. " logs"),
-      utility("shell", "terminal-2", "Phone shell", "kitty -e " .. bridge .. " shell"),
-    }))
   end
 
   table.insert(items, ui.spacer({ flexGrow = 1 }))
   if not state.input then
     table.insert(items, ui.label({
-      text = "Mirror options live in plugin settings. Turn wireless debugging off on public Wi-Fi.",
+      text = "Phone and laptop must be on the same Wi-Fi. Turn wireless debugging off on public Wi-Fi.",
       fontSize = 12, color = c.muted, maxLines = 2,
     }))
   end

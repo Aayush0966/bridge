@@ -54,6 +54,10 @@ elif tool == 'adb':
                'ro.product.model': 'Pixel 9' if mine else 'Tablet'}[a[4]])
     elif a[2:5] == ['shell', 'wm', 'size']:
         print('Physical size: 1080x2400')
+    elif a[2] == 'shell' and a[3].startswith('ls -t'):
+        print('IMG_2.jpg')
+        print('notes.txt')
+        print('IMG_1.jpg')
     elif a[2] == 'exec-out':
         sys.stdout.buffer.write(b'\x89PNG data')
     elif a[2] == 'install':
@@ -103,7 +107,8 @@ class PhoneTest(unittest.TestCase):
                    flags='--flex-display --keep-active --no-vd-destroy-content --mouse --keyboard --max-fps --video-bit-rate')
         self.env = {**os.environ, 'PATH': f'{tools}:/usr/bin:/bin', 'FAKE': str(self.home),
                     'XDG_STATE_HOME': str(self.home / 'state'), 'HYPRLAND_INSTANCE_SIGNATURE': 'x',
-                    'XDG_DATA_HOME': str(self.home / 'data')}
+                    'XDG_DATA_HOME': str(self.home / 'data'), 'HOME': str(self.home),
+                    'XDG_PICTURES_DIR': str(self.home / 'Pictures')}
         self.online = {'online': True, 'peer': 'Pixel 9', 'from': '192.168.1.9',
                        'remote': {'debug': True}}
         self.addCleanup(self.stop)
@@ -291,8 +296,15 @@ class PhoneTest(unittest.TestCase):
         self.assertEqual(self.calls('adb')[-1][-1], "'http://localhost:3000/a?b=1&c=2'")
         self.assertIn('Opened https://example.com', self.phone('open', 'example.com'))
         self.assertIn('web address', self.phone('open', 'file:///etc/passwd', code=1))
-        self.phone('shot')
+        out = self.phone('shot')
+        self.assertIn('saved to Pictures/Screenshots and copied', out)
         self.assertTrue((self.home / 'clipboard').read_bytes().startswith(b'\x89PNG'))
+        shots = list((self.home / 'Pictures' / 'Screenshots').glob('phone-*.png'))
+        self.assertEqual(len(shots), 1)
+        self.assertTrue(shots[0].read_bytes().startswith(b'\x89PNG'))
+        out = self.phone('photo')
+        self.assertIn('saved to Pictures/Phone and copied', out)
+        self.assertTrue((self.home / 'Pictures' / 'Phone' / 'IMG_2.jpg').exists())
         apk = self.home / 'app.apk'
         apk.write_bytes(b'x')
         self.assertIn('Installed app.apk', self.phone('install', str(apk)))

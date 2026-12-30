@@ -145,7 +145,7 @@ def cli(args):
             sys.exit('Usage: bridge [status | waybar | watch | send PATH... | share | ring | disarm]\n'
                      '       bridge run COMMAND...   tell the phone when it finishes\n'
                      '       bridge [link | mirror | app NAME | apps]   phone windows\n'
-                     '       bridge [shot | install APK | open :PORT | logs | shell]\n'
+                     '       bridge [shot | photo | install APK | open :PORT | logs | shell]\n'
                      'Add --help after a phone command for its options.')
 
 

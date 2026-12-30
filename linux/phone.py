@@ -409,9 +409,28 @@ class Phone:
                 f"Exec=\"{COMMAND}\" app {app['package']}\n")
         return len(apps)
 
-    # Development
+    # Pictures from the phone
+
+    @staticmethod
+    def pictures(folder):
+        """~/Pictures/<folder>, honouring the XDG pictures directory when set."""
+        base = os.environ.get('XDG_PICTURES_DIR') or ''
+        root = Path(base).expanduser() if base else Path.home() / 'Pictures'
+        place = root / folder
+        place.mkdir(parents=True, exist_ok=True)
+        return place
+
+    @staticmethod
+    def copy_image(image, kind):
+        need('wl-copy')
+        subprocess.run(['wl-copy', '--type', kind], input=image, check=True,
+                       stdout=subprocess.DEVNULL)
 
     def shot(self, path=''):
+        """Phone screenshot onto this laptop: saved in Pictures and copied, ready to paste.
+
+        Nothing is sent to the phone, and the phone's clipboard is never touched.
+        """
         self.connect()
         image, failed = self.adb('exec-out', 'screencap', '-p', data=True)
         if failed or not image.startswith(b'\x89PNG'):
@@ -419,10 +438,30 @@ class Phone:
         if path:
             Path(path).write_bytes(image)
             return f'Saved {path}'
-        need('wl-copy')
-        subprocess.run(['wl-copy', '--type', 'image/png'], input=image, check=True,
-                       stdout=subprocess.DEVNULL)
-        return 'Screenshot copied. Paste it anywhere.'
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        saved = self.pictures('Screenshots') / f'phone-{stamp}.png'
+        saved.write_bytes(image)
+        self.copy_image(image, 'image/png')
+        return f'Phone screenshot saved to Pictures/Screenshots and copied — paste it here'
+
+    def photo(self):
+        """The newest camera photo from the phone, saved here and copied, ready to paste."""
+        self.connect()
+        out, failed = self.adb('shell', 'ls -t /sdcard/DCIM/Camera/ 2>/dev/null | head -40')
+        kinds = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+                 '.webp': 'image/webp'}
+        name = next((line.strip() for line in out.splitlines()
+                     if Path(line.strip()).suffix.lower() in kinds), '')
+        if failed or not name:
+            raise PhoneError('No camera photo found on the phone')
+        image, failed = self.adb('exec-out', 'cat', shlex.quote(f'/sdcard/DCIM/Camera/{name}'),
+                                 data=True, timeout=60)
+        if failed or not image:
+            raise PhoneError(f'Could not copy {name} from the phone')
+        saved = self.pictures('Phone') / name
+        saved.write_bytes(image)
+        self.copy_image(image, kinds[Path(name).suffix.lower()])
+        return f'Latest phone photo saved to Pictures/Phone and copied — paste it here'
 
     def install(self, path):
         if not Path(path).is_file():
@@ -498,8 +537,10 @@ def parser():
     c = sub.add_parser('apps', help='list phone apps, or add them to your launcher')
     c.add_argument('--json', action='store_true')
     c.add_argument('--menu', action=argparse.BooleanOptionalAction)
-    c = sub.add_parser('shot', help='copy a phone screenshot, or save it to FILE')
+    c = sub.add_parser('shot', help='save a phone screenshot in Pictures here and copy it, '
+                                     'or save it to FILE')
     c.add_argument('file', nargs='?', default='')
+    sub.add_parser('photo', help='save the newest phone camera photo in Pictures here and copy it')
     c = sub.add_parser('install', help='install an APK')
     c.add_argument('apk')
     c = sub.add_parser('open', help='open a web address or a laptop port such as :3000')
@@ -511,7 +552,7 @@ def parser():
     return p
 
 
-COMMANDS = ('link', 'mirror', 'app', 'apps', 'shot', 'install', 'open', 'logs', 'shell')
+COMMANDS = ('link', 'mirror', 'app', 'apps', 'shot', 'photo', 'install', 'open', 'logs', 'shell')
 
 
 def main(argv, status, command, encode):
@@ -541,6 +582,8 @@ def main(argv, status, command, encode):
                   '\n'.join(f"{x['name']:<30} {x['package']}" for x in apps))
         elif a.command == 'shot':
             print(phone.shot(a.file))
+        elif a.command == 'photo':
+            print(phone.photo())
         elif a.command == 'install':
             print(phone.install(a.apk))
         elif a.command == 'open':
