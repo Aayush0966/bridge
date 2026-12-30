@@ -52,11 +52,11 @@ local function palette(m)
 	local dark = theme == "dark" or (theme == "auto" and noctalia.isDarkMode())
 	local accent = accents[mode][m][if dark then 2 else 1]
 	if dark then
-		return { base = "#06333b", layer = "#0b424e", ink = "#eef7f4", muted = "#a9c8c6",
-			line = "#1a5f6e", accent = accent, contrast = "#06333b", dark = true }
+		return { base = "#0a1b3d", layer = "#112856", ink = "#f2f5ff", muted = "#a9b8d8",
+			line = "#27457f", accent = accent, contrast = "#0a1b3d", dark = true }
 	end
-	return { base = "#e7f2f0", layer = "#fbfefd", ink = "#07333d", muted = "#4e6f74",
-		line = "#bfd9d5", accent = accent, contrast = "#ffffff", dark = false }
+	return { base = "#eaf0ff", layer = "#ffffff", ink = "#0a1b3d", muted = "#4c5e86",
+		line = "#b9c9ee", accent = accent, contrast = "#ffffff", dark = false }
 end
 
 local function remember()
