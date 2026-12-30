@@ -8,19 +8,20 @@ local moon = require("./tithi.luau")
 
 local weekdays = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local weekdaysNe = { "आइत", "सोम", "मंगल", "बुध", "बिही", "शुक्र", "शनि" }
--- Muted seasonal accents, on the shared Bridge petrol-teal ground.
+-- Warm seasonal accents in the apricot/champagne family, on the shared
+-- Bridge espresso ground. No green, red or blue primary anywhere.
 local accents = {
 	BS = {
-		{ "#99442b", "#ffb48c" }, { "#955215", "#ffc878" }, { "#426522", "#c4e994" },
-		{ "#11675c", "#87ddc3" }, { "#285a92", "#a5cdff" }, { "#14607b", "#92d4e8" },
-		{ "#93491a", "#ffc377" }, { "#884924", "#ffbf94" }, { "#255d81", "#a0d4f7" },
-		{ "#775615", "#ffda78" }, { "#9c4152", "#ffb7bb" }, { "#a03537", "#ffaca2" },
+		{ "#9a5b3c", "#e9bfa8" }, { "#8a6420", "#f0d0a8" }, { "#a05a44", "#e3b7a0" },
+		{ "#7a5a1e", "#efd9b4" }, { "#96503e", "#e8c4b8" }, { "#8f6134", "#f2d7c4" },
+		{ "#9c5f45", "#e6bfae" }, { "#86602a", "#eed3a6" }, { "#a2613f", "#e0b49c" },
+		{ "#7c5a24", "#f4dcc0" }, { "#98544a", "#eab9b0" }, { "#8a5a30", "#ecc9a2" },
 	},
 	AD = {
-		{ "#17607e", "#afe5f2" }, { "#43613a", "#c7df98" }, { "#a53c38", "#ffc2aa" },
-		{ "#96332c", "#ffb581" }, { "#93431e", "#ffd6a1" }, { "#266042", "#c3e599" },
-		{ "#8c455d", "#ffbfce" }, { "#526214", "#ffe083" }, { "#884123", "#ffba6e" },
-		{ "#8a4343", "#ffbc96" }, { "#87431c", "#ffb758" }, { "#355b86", "#a7cdfb" },
+		{ "#9a5b3c", "#e9bfa8" }, { "#8a6420", "#f0d0a8" }, { "#a05a44", "#e3b7a0" },
+		{ "#7a5a1e", "#efd9b4" }, { "#96503e", "#e8c4b8" }, { "#8f6134", "#f2d7c4" },
+		{ "#9c5f45", "#e6bfae" }, { "#86602a", "#eed3a6" }, { "#a2613f", "#e0b49c" },
+		{ "#7c5a24", "#f4dcc0" }, { "#98544a", "#eab9b0" }, { "#8a5a30", "#ecc9a2" },
 	},
 }
 local categoryColors = {
@@ -52,11 +53,11 @@ local function palette(m)
 	local dark = theme == "dark" or (theme == "auto" and noctalia.isDarkMode())
 	local accent = accents[mode][m][if dark then 2 else 1]
 	if dark then
-		return { base = "#0a1b3d", layer = "#112856", ink = "#f2f5ff", muted = "#a9b8d8",
-			line = "#27457f", accent = accent, contrast = "#0a1b3d", dark = true }
+		return { base = "#241b1e", layer = "#32262b", ink = "#f7ede6", muted = "#c4afa8",
+			line = "#4e3d44", accent = accent, contrast = "#241b1e", dark = true }
 	end
-	return { base = "#eaf0ff", layer = "#ffffff", ink = "#0a1b3d", muted = "#4c5e86",
-		line = "#b9c9ee", accent = accent, contrast = "#ffffff", dark = false }
+	return { base = "#f7efe8", layer = "#fff9f3", ink = "#33241f", muted = "#7a655c",
+		line = "#e0cdbb", accent = accent, contrast = "#fff9f3", dark = false }
 end
 
 local function remember()

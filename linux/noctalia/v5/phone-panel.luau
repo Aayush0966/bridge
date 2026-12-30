@@ -1,9 +1,9 @@
 --!nonstrict
 -- Bridge phone panel. The daemon and CLI do the work; this is only buttons + status.
--- Design: cobalt signage. Bridge is a utility, not a music player, so it
--- gets transit-sign colours of its own: deep cobalt ground, tangerine for
--- the actions you reach for, and green kept strictly for "live": connected,
--- input armed, action feedback. Actions stay
+-- Design: apricot silk on espresso. Researched elegant palettes (apricot
+-- silk, pearl champagne) point the same way: softened warm neutrals, a
+-- grounded espresso dark, one restrained apricot accent. No green, red or
+-- blue primary; mint is kept strictly for "live" state. Actions stay
 -- grouped list rows with hairline dividers instead of a grid of identical
 -- tiles. Two columns of groups so everything fits at once, no scrolling.
 -- Pairing QR replaces the groups instead of pushing the panel taller. The
@@ -17,13 +17,13 @@ local address = ""
 
 local function palette()
   if noctalia.isDarkMode() then
-    return { base = "#0a1b3d", layer = "#112856", layer2 = "#18346b", ink = "#f2f5ff",
-      muted = "#a9b8d8", line = "#27457f", accent = "#ff9e45", onAccent = "#2a1500",
-      glyph = "#ffb26b", signal = "#4ade80" }
+    return { base = "#241b1e", layer = "#32262b", layer2 = "#40313a", ink = "#f7ede6",
+      muted = "#c4afa8", line = "#4e3d44", accent = "#e9bfa8", onAccent = "#332016",
+      glyph = "#efcdbb", signal = "#5ee0a0" }
   end
-  return { base = "#eaf0ff", layer = "#ffffff", layer2 = "#d9e4ff", ink = "#0a1b3d",
-    muted = "#4c5e86", line = "#b9c9ee", accent = "#c75b12", onAccent = "#ffffff",
-    glyph = "#c75b12", signal = "#137a43" }
+  return { base = "#f7efe8", layer = "#fff9f3", layer2 = "#efe0d2", ink = "#33241f",
+    muted = "#7a655c", line = "#e0cdbb", accent = "#9a5b3c", onAccent = "#fff6ee",
+    glyph = "#8a4f33", signal = "#147a4d" }
 end
 
 local function quote(text)
